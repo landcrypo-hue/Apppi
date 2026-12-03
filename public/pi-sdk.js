@@ -56,17 +56,17 @@
 
       window.Pi.init({
         version: "2.0",
-        sandbox: true, // Enable Testnet/Sandbox mode for development
+        sandbox: false, // Enable Testnet/Sandbox mode for development
       })
 
       // Set global flags
       window.piSDKReady = true
-      window.piSDKConfig = { version: "2.0", sandbox: true }
+      window.piSDKConfig = { version: "2.0", sandbox: false }
 
       console.log("[Pi SDK Loader] ═══════════════════════════════════")
       console.log("[Pi SDK Loader] ✓✓✓ Pi SDK READY ✓✓✓")
       console.log("[Pi SDK Loader] Version: 2.0")
-      console.log("[Pi SDK Loader] Mode: SANDBOX (Testnet)")
+      console.log("[Pi SDK Loader] Mode: MAINNET")
       console.log("[Pi SDK Loader] Status: INITIALIZED")
       console.log("[Pi SDK Loader] ═══════════════════════════════════")
 
@@ -74,7 +74,7 @@
       window.dispatchEvent(
         new CustomEvent("piSDKReady", {
           detail: {
-            sandbox: true,
+            sandbox: false,
             version: "2.0",
             timestamp: Date.now(),
           },

@@ -41,15 +41,15 @@ export function PiSDKInitializer() {
     // Initialize the SDK immediately
     if (typeof window !== "undefined" && window.Pi) {
       try {
-        console.log("[v0] Initializing Pi SDK with config: { version: '2.0', sandbox: true }")
-        window.Pi.init({ version: "2.0", sandbox: true })
+        console.log("[v0] Initializing Pi SDK with config: { version: '2.0', sandbox: false }")
+        window.Pi.init({ version: "2.0", sandbox: false })
         
         // Set global flags
         window.piSDKReady = true
-        window.piSDKConfig = { version: "2.0", sandbox: true }
+        window.piSDKConfig = { version: "2.0", sandbox: false }
         
         console.log("[v0] Pi SDK initialized successfully ✓")
-        console.log("[v0] Mode: SANDBOX (Testnet)")
+        console.log("[v0] Mode: Mainnet")
         console.log("[v0] window.Pi is available:", typeof window.Pi === "object")
         console.log("[v0] window.piSDKReady:", window.piSDKReady)
         

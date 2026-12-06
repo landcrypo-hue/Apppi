@@ -74,7 +74,7 @@ export default function LoginPage() {
                 className={`h-2 w-2 rounded-full ${sdkAvailable ? "bg-green-500 animate-pulse" : "bg-yellow-500 animate-pulse"}`}
               />
               <span className="text-muted-foreground">
-                {sdkAvailable ? "Pi Network Connected (Sandbox Mode)" : "Connecting to Pi Network..."}
+                {sdkAvailable ? "Pi Network Connected (Mainnet)" : "Connecting to Pi Network..."}
               </span>
             </div>
 

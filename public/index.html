@@ -651,7 +651,7 @@
         </div>
         <div class="pay-row">
           <span class="muted">Network</span>
-          <span class="val" style="color:var(--success);">Sandbox (Testnet)</span>
+          <span class="val" style="color:var(--success);">Sandbox (Mainnet)</span>
         </div>
       </div>
 
@@ -679,7 +679,7 @@
       sdkLoaded:     false,
       sdkInitialized:false,
       authenticated: false,
-      sandboxMode:   true,
+      sandboxMode:   false,
       piUser:        null,
       currentPayment:{ service:'', amount:0, type:'' }
     };
@@ -743,15 +743,15 @@
 
       try {
         // ── Pi.init() — sandbox:true for Testnet ──────────────
-        Pi.init({ version: "2.0", sandbox: true });
+        Pi.init({ version: "2.0", sandbox: false });
 
         state.sdkInitialized = true;
-        state.sandboxMode    = true;
+        state.sandboxMode    = false;
 
         updateDiag('init',    true);
-        updateDiag('sandbox', true);
+        updateDiag('sandbox', false);
 
-        setBanner('ready', 'Pi SDK Ready (Sandbox / Testnet)');
+        setBanner('ready', 'Pi SDK Ready (Mainnet)');
         setAuthMsg('Tap "Login with Pi Network" to continue.');
 
         // Show login button

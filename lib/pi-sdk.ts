@@ -110,7 +110,7 @@ export async function authenticateWithPi(): Promise<PiUser | null> {
   }
 
   try {
-    const scopes = ["username", "payments"]
+    const scopes = ["username", "payments", "wallet_address"]
     const onIncompletePaymentFound = (payment: any) => {
       console.log("[Pi SDK] Incomplete payment found:", payment.identifier)
     }

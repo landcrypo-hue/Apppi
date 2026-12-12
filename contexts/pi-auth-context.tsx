@@ -34,7 +34,12 @@ export function PiAuthProvider({ children }: { children: ReactNode }) {  const 
       const loginRes = await api.post<LoginDTO>(endpoint, payload);      setUserData(loginRes.data);      saveAuthSession(JSON.stringify(loginRes.data));    } catch (backendErr) {      console.warn(" Backend login unavailable, using Pi SDK session:", backendErr);      if (sdkUser) {        const fallbackUser: LoginDTO = {          id: sdkUser.uid,          username: sdkUser.username,          credits_balance: 0,          terms_accepted: true,        };        setUserData(fallbackUser);        saveAuthSession(JSON.stringify(fallbackUser));      } else {        throw backendErr;      }    }  };
   const getErrorMessage = (err: unknown): string => {    if (!(err instanceof Error)) {      return "An unexpected error occurred. Please try again.";    }    const msg = err.message;    if (msg.includes("SDK failed to load")) {      return "Failed to load Pi Network SDK. Please check your internet connection.";    }    if (msg.includes("authenticate")) {      return "Pi Network authentication failed. Please try again.";    }    return `Authentication error: ${msg}`;  };
   const authenticateViaPiSdk = async (): Promise<void> => {    setAuthMessage("Initializing Pi Network...");    await window.Pi.init({      version: "2.0",      sandbox: PI_NETWORK_CONFIG.SANDBOX,    });
-    setAuthMessage("Authenticating with Pi Network...");    const piAuthResult = await window.Pi.authenticate(["username"]);
+    setAuthMessage("Authenticating with Pi Network...");    const piAuthResult = await window.Pi.authenticate(
+  ["username", "payments", "wallet_address"],
+  async (payment) => {
+    console.log("Paiement incomplet trouvé :", payment);
+  }
+);
     if (!piAuthResult.accessToken) {      throw new Error(DEFAULT_ERROR_MESSAGE);    }
     await authenticateAndLogin(      piAuthResult.accessToken,      null,      piAuthResult.user    );  };
   const initializePiAndAuthenticate = async () => {    setError(null);    setHasError(false);    try {      const parentCredentials = await requestParentCredentials();

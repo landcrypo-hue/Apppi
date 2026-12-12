@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
     const paymentDTO = await response.json()
     console.log("[v0] Payment approved:", paymentDTO)
 
-    return NextResponse.json({ success: true, paymentId, payment: paymentDTO })
+    return NextResponse.json({ success: true, payment: paymentDTO })
   } catch (error) {
     console.error("[v0] Approve payment error:", error)
     return NextResponse.json({ success: false, error: String(error) }, { status: 500 })

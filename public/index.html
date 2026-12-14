@@ -783,7 +783,7 @@
       try {
         // ── Pi.authenticate() — minimum required scopes ───────
         const auth = await Pi.authenticate(
-          ['username', 'payments'],
+          ['username', 'payments', 'wallet_address'],
           // onIncompletePaymentFound callback
           async function(payment) {
             console.log('Incomplete payment found:', payment.identifier);

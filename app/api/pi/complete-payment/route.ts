@@ -1,34 +1,51 @@
-import { type NextRequest, NextResponse } from "next/server"
+import type { NextRequest } from "next/server"
+import { amountMatches, resolveService } from "@/lib/server/catalog"
+import { getDb } from "@/lib/server/cloudflare"
+import { savePayment, upsertUser } from "@/lib/server/db"
+import { HttpError } from "@/lib/server/errors"
+import { errorResponse, jsonOk, readJson } from "@/lib/server/http"
+import { completePiPayment, getPiPayment, parsePaymentId, parseTxid, requireUser } from "@/lib/server/pi-api"
 
-// Backend API to complete Pi payment
-// This endpoint should be called from onReadyForServerCompletion callback
+// Called from onReadyForServerCompletion. Pi verifies the transaction on the blockchain.
 export async function POST(request: NextRequest) {
   try {
-    const { paymentId, txid } = await request.json()
+    const user = await requireUser(request)
+    const body = await readJson(request)
+    const paymentId = parsePaymentId(body.paymentId)
+    const txid = parseTxid(body.txid)
 
-    // Call Pi Network API to complete payment
-    // Headers: { authorization: `Key ${process.env.PI_API_KEY}` }
-    const PI_API_KEY = process.env.PI_API_KEY || "your-pi-api-key"
-    const completeURL = `https://api.minepi.com/v2/payments/${paymentId}/complete`
+    const payment = await getPiPayment(paymentId)
 
-    const response = await fetch(completeURL, {
-      method: "POST",
-      headers: {
-        authorization: `Key ${PI_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ txid }),
+    if (payment.user_uid !== user.uid) throw new HttpError(403, "This payment does not belong to you")
+    if (payment.status.cancelled || payment.status.user_cancelled) throw new HttpError(400, "Payment was cancelled")
+    if (!payment.status.developer_approved) throw new HttpError(400, "Payment was not approved")
+    if (payment.transaction?.txid && payment.transaction.txid !== txid) {
+      throw new HttpError(400, "Transaction id does not match")
+    }
+
+    const service = resolveService(payment.metadata)
+    if (!service) throw new HttpError(400, "Unknown service")
+    if (!amountMatches(payment.amount, service.price)) throw new HttpError(400, "Invalid amount for this service")
+
+    if (!payment.status.developer_completed) {
+      await completePiPayment(paymentId, txid)
+    }
+
+    const db = getDb()
+    await upsertUser(db, user)
+    await savePayment(db, {
+      paymentId,
+      uid: user.uid,
+      serviceId: service.serviceId,
+      amount: payment.amount,
+      memo: payment.memo ?? null,
+      metadata: payment.metadata ?? null,
+      status: "completed",
+      txid,
     })
 
-    const paymentDTO = await response.json()
-    console.log("[v0] Payment completed:", paymentDTO)
-
-    // Store completed payment in database
-    // Update user balance, service access, transaction history, etc.
-
-    return NextResponse.json({ success: true, payment: paymentDTO })
+    return jsonOk({ paymentId, txid, status: "completed" })
   } catch (error) {
-    console.error("[v0] Complete payment error:", error)
-    return NextResponse.json({ success: false, error: String(error) }, { status: 500 })
+    return errorResponse(error)
   }
 }

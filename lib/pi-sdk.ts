@@ -1,6 +1,8 @@
 // Pi Network SDK Integration - Real SDK Only
 // Works exclusively with Pi Browser and Testnet/Sandbox mode
 
+import { authHeaders, readErrorMessage } from "@/lib/client-session"
+
 export interface PiUser {
   uid: string
   username: string
@@ -113,6 +115,11 @@ export async function authenticateWithPi(): Promise<PiUser | null> {
     const scopes = ["username", "payments"]
     const onIncompletePaymentFound = (payment: any) => {
       console.log("[Pi SDK] Incomplete payment found:", payment.identifier)
+      fetch("/api/pi/incomplete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paymentId: payment.identifier }),
+      }).catch(() => {})
     }
 
     console.log("[Pi SDK] Requesting authentication with scopes:", scopes)
@@ -173,12 +180,12 @@ export async function createPiPayment(
         try {
           const response = await fetch("/api/pi/approve-payment", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: authHeaders(),
             body: JSON.stringify({ paymentId }),
           })
 
           if (!response.ok) {
-            throw new Error(`Approval failed: ${response.statusText}`)
+            throw new Error(`Approval failed: ${await readErrorMessage(response)}`)
           }
 
           console.log("[Pi SDK] Payment approved successfully")
@@ -192,12 +199,12 @@ export async function createPiPayment(
         try {
           const response = await fetch("/api/pi/complete-payment", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: authHeaders(),
             body: JSON.stringify({ paymentId, txid }),
           })
 
           if (!response.ok) {
-            throw new Error(`Completion failed: ${response.statusText}`)
+            throw new Error(`Completion failed: ${await readErrorMessage(response)}`)
           }
 
           console.log("[Pi SDK] Payment completed successfully")

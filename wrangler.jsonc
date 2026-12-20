@@ -1,4 +1,4 @@
-﻿{
+{
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "apppi-mainnet",
   "main": ".open-next/worker.js",
@@ -12,5 +12,12 @@
   },
   "observability": {
     "enabled": true
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "eservices-db",
+      "database_id": "3ec9b873-f19f-4af4-a2dc-b5e91f90b658"
+    }
+  ]
 }

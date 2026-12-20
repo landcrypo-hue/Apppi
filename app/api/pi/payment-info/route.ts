@@ -1,30 +1,25 @@
-import { type NextRequest, NextResponse } from "next/server"
+import type { NextRequest } from "next/server"
+import { getDb } from "@/lib/server/cloudflare"
+import { HttpError } from "@/lib/server/errors"
+import { errorResponse, jsonOk } from "@/lib/server/http"
+import { parsePaymentId, requireUser } from "@/lib/server/pi-api"
 
-// Backend API to get Pi payment information
+// Returns a payment recorded for the signed-in user only.
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url)
-    const paymentId = searchParams.get("paymentId")
+    const user = await requireUser(request)
+    const paymentId = parsePaymentId(new URL(request.url).searchParams.get("paymentId"))
 
-    if (!paymentId) {
-      return NextResponse.json({ success: false, error: "Payment ID required" }, { status: 400 })
-    }
+    const row = await getDb()
+      .prepare(
+        "SELECT payment_id, service_id, amount, status, txid, created_at, updated_at FROM payments WHERE payment_id = ? AND uid = ?",
+      )
+      .bind(paymentId, user.uid)
+      .first()
 
-    // Call Pi Network API to get payment info
-    const PI_API_KEY = process.env.PI_API_KEY || "your-pi-api-key"
-    const paymentURL = `https://api.minepi.com/v2/payments/${paymentId}`
-
-    const response = await fetch(paymentURL, {
-      headers: {
-        authorization: `Key ${PI_API_KEY}`,
-      },
-    })
-
-    const paymentDTO = await response.json()
-
-    return NextResponse.json({ success: true, payment: paymentDTO })
+    if (!row) throw new HttpError(404, "Payment not found")
+    return jsonOk({ payment: row })
   } catch (error) {
-    console.error("[v0] Get payment info error:", error)
-    return NextResponse.json({ success: false, error: String(error) }, { status: 500 })
+    return errorResponse(error)
   }
 }

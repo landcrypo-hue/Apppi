@@ -1,30 +1,46 @@
-import { type NextRequest, NextResponse } from "next/server"
+import type { NextRequest } from "next/server"
+import { amountMatches, resolveService } from "@/lib/server/catalog"
+import { getDb } from "@/lib/server/cloudflare"
+import { savePayment, upsertUser } from "@/lib/server/db"
+import { HttpError } from "@/lib/server/errors"
+import { errorResponse, jsonOk, readJson } from "@/lib/server/http"
+import { approvePiPayment, getPiPayment, parsePaymentId, requireUser } from "@/lib/server/pi-api"
 
-// Backend API to approve Pi payment
-// This endpoint should be called from onReadyForServerApproval callback
+// Called from onReadyForServerApproval. Checks the payment BEFORE approving it.
 export async function POST(request: NextRequest) {
   try {
-    const { paymentId } = await request.json()
+    const user = await requireUser(request)
+    const body = await readJson(request)
+    const paymentId = parsePaymentId(body.paymentId)
 
-    // Call Pi Network API to approve payment
-    // Headers: { authorization: `Key ${process.env.PI_API_KEY}` }
-    const PI_API_KEY = process.env.PI_API_KEY || "your-pi-api-key"
-    const approveURL = `https://api.minepi.com/v2/payments/${paymentId}/approve`
+    const payment = await getPiPayment(paymentId)
 
-    const response = await fetch(approveURL, {
-      method: "POST",
-      headers: {
-        authorization: `Key ${PI_API_KEY}`,
-        "Content-Type": "application/json",
-      },
+    if (payment.user_uid !== user.uid) throw new HttpError(403, "This payment does not belong to you")
+    if (payment.status.cancelled || payment.status.user_cancelled) throw new HttpError(400, "Payment was cancelled")
+
+    const service = resolveService(payment.metadata)
+    if (!service) throw new HttpError(400, "Unknown service")
+    if (!amountMatches(payment.amount, service.price)) throw new HttpError(400, "Invalid amount for this service")
+
+    const db = getDb()
+    await upsertUser(db, user)
+    await savePayment(db, {
+      paymentId,
+      uid: user.uid,
+      serviceId: service.serviceId,
+      amount: payment.amount,
+      memo: payment.memo ?? null,
+      metadata: payment.metadata ?? null,
+      status: "approved",
+      txid: null,
     })
 
-    const paymentDTO = await response.json()
-    console.log("[v0] Payment approved:", paymentDTO)
+    if (!payment.status.developer_approved) {
+      await approvePiPayment(paymentId)
+    }
 
-    return NextResponse.json({ success: true, payment: paymentDTO })
+    return jsonOk({ paymentId, status: "approved" })
   } catch (error) {
-    console.error("[v0] Approve payment error:", error)
-    return NextResponse.json({ success: false, error: String(error) }, { status: 500 })
+    return errorResponse(error)
   }
 }

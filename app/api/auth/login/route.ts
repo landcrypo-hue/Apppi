@@ -1,0 +1,19 @@
+import { type NextRequest, NextResponse } from "next/server"
+import { getDb } from "@/lib/server/cloudflare"
+import { upsertUser } from "@/lib/server/db"
+import { errorResponse } from "@/lib/server/http"
+import { requireUser } from "@/lib/server/pi-api"
+
+// Verifies the Pi access token with Pi Network, then records the user.
+export async function POST(request: NextRequest) {
+  try {
+    const user = await requireUser(request)
+    await upsertUser(getDb(), user)
+    return NextResponse.json(
+      { id: user.uid, username: user.username, credits_balance: 0, terms_accepted: true },
+      { headers: { "Cache-Control": "no-store" } },
+    )
+  } catch (error) {
+    return errorResponse(error)
+  }
+}

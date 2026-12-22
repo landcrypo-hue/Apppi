@@ -16,6 +16,7 @@ export interface D1StatementLike {
 
 export interface D1DatabaseLike {
   prepare(query: string): D1StatementLike
+  batch(statements: D1StatementLike[]): Promise<D1ResultLike[]>
 }
 
 interface AppEnv {

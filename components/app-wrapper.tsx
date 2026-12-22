@@ -1,15 +1,16 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { PiAuthProvider, usePiAuth } from "@/contexts/pi-auth-context";
-import { AuthLoadingScreen } from "./auth-loading-screen";
-
-function AppContent({ children }: { children: ReactNode }) {
- const { isAuthenticated, hasError } = usePiAuth();
- /* Non-blocking wrapper: allow app content to render */
- return <>{children}</>;
-}
+import { PiAuthProvider } from "@/contexts/pi-auth-context";
+import { I18nProvider } from "@/contexts/i18n-context";
+import { ThemeProvider } from "@/components/theme-provider";
 
 export function AppWrapper({ children }: { children: ReactNode }) {
- return (<PiAuthProvider><AppContent>{children}</AppContent></PiAuthProvider>);
+  return (
+    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+      <I18nProvider>
+        <PiAuthProvider>{children}</PiAuthProvider>
+      </I18nProvider>
+    </ThemeProvider>
+  );
 }

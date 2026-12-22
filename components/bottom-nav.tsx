@@ -1,44 +1,36 @@
 "use client"
 
-import { Home, FileText, CreditCard, User, Menu } from "lucide-react"
-import { useRouter } from 'next/navigation';
+import { Bell, Building2, Home, LayoutGrid, User } from "lucide-react"
+import { usePathname, useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
+import { useI18n } from "@/contexts/i18n-context"
 
 export function BottomNav() {
-  const router = useRouter();
+  const router = useRouter()
+  const pathname = usePathname() ?? ""
+  const { t } = useI18n()
+  const items = [
+    { href: "/", icon: Home, label: t("nav.home"), match: (p: string) => p === "/" },
+    { href: "/services/syndic", icon: Building2, label: t("nav.syndic"), match: (p: string) => p.startsWith("/services/syndic") },
+    { href: "/notifications", icon: Bell, label: t("nav.notifications"), match: (p: string) => p.startsWith("/notifications") },
+    { href: "/profile", icon: User, label: t("nav.profile"), match: (p: string) => p.startsWith("/profile") },
+    { href: "/services", icon: LayoutGrid, label: t("nav.services"), match: (p: string) => p === "/services" },
+  ]
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-30 border-t bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
-      <div className="flex items-center justify-around h-16 max-w-lg mx-auto px-4">
-        <Button variant="ghost" size="sm" className="flex-col gap-1 h-auto py-2" asChild>
-          <a href="/" onClick={(e) => { e.preventDefault(); router.push("/"); }}>
-            <Home className="h-5 w-5" />
-            <span className="text-xs">Home</span>
-          </a>
-        </Button>
-        <Button variant="ghost" size="sm" className="flex-col gap-1 h-auto py-2" asChild>
-          <a href="/services/documents" onClick={(e) => { e.preventDefault(); router.push("/services/documents"); }}>
-            <FileText className="h-5 w-5" />
-            <span className="text-xs">Documents</span>
-          </a>
-        </Button>
-        <Button variant="ghost" size="sm" className="flex-col gap-1 h-auto py-2" asChild>
-          <a href="/services/payments" onClick={(e) => { e.preventDefault(); router.push("/services/payments"); }}>
-            <CreditCard className="h-5 w-5" />
-            <span className="text-xs">Payments</span>
-          </a>
-        </Button>
-        <Button variant="ghost" size="sm" className="flex-col gap-1 h-auto py-2" asChild>
-          <a href="/profile" onClick={(e) => { e.preventDefault(); router.push("/profile"); }}>
-            <User className="h-5 w-5" />
-            <span className="text-xs">Profile</span>
-          </a>
-        </Button>
-        <Button variant="ghost" size="sm" className="flex-col gap-1 h-auto py-2" asChild>
-          <a href="/services" onClick={(e) => { e.preventDefault(); router.push("/services"); }}>
-            <Menu className="h-5 w-5" />
-            <span className="text-xs">Services</span>
-          </a>
-        </Button>
+      <div className="mx-auto flex h-16 max-w-lg items-center justify-around px-2">
+        {items.map((i) => (
+          <Button
+            key={i.href}
+            variant="ghost"
+            size="sm"
+            className={`h-auto flex-col gap-1 py-2 ${i.match(pathname) ? "text-primary" : "text-muted-foreground"}`}
+            onClick={() => router.push(i.href)}
+          >
+            <i.icon className="h-5 w-5" />
+            <span className="text-xs">{i.label}</span>
+          </Button>
+        ))}
       </div>
     </nav>
   )

@@ -1,129 +1,57 @@
 "use client"
 
+import { useRouter } from "next/navigation"
+import { Bell, Building2, ChevronRight, FileText, IdCard, LifeBuoy, ScanLine, Search, ShieldCheck, Wallet } from "lucide-react"
 import { Header } from "@/components/header"
 import { BottomNav } from "@/components/bottom-nav"
-import { Card } from "@/components/ui/card"
-import {
-  FileText,
-  CreditCard,
-  Building2,
-  Shield,
-  Home,
-  Scan,
-  UserCheck,
-  Wallet,
-  ClipboardList,
-  HelpCircle,
-} from "lucide-react"
-import Link from "next/link"
+import { Badge } from "@/components/ui/badge"
+import { Card, CardContent } from "@/components/ui/card"
+import { useI18n } from "@/contexts/i18n-context"
 
-const allServices = [
-  {
-    title: "Document Requests",
-    description: "Certificates, attestations & official documents",
-    icon: FileText,
-    href: "/services/documents",
-    color: "from-blue-500 to-blue-600",
-  },
-  {
-    title: "Payments & Billing",
-    description: "Pay bills, fees & services with Pi or cards",
-    icon: CreditCard,
-    href: "/services/payments",
-    color: "from-green-500 to-green-600",
-  },
-  {
-    title: "Company Lookup",
-    description: "Search RC, ICE, dirigeants & tax status",
-    icon: Building2,
-    href: "/services/company-lookup",
-    color: "from-purple-500 to-purple-600",
-  },
-  {
-    title: "Identity Vault",
-    description: "Secure storage for CIN, passport & IDs",
-    icon: Shield,
-    href: "/services/identity",
-    color: "from-red-500 to-red-600",
-  },
-  {
-    title: "Real Estate & Syndic",
-    description: "Property services, repairs & fees",
-    icon: Home,
-    href: "/services/syndic",
-    color: "from-orange-500 to-orange-600",
-  },
-  {
-    title: "Document Scanner",
-    description: "OCR scan, auto-fill & digital signatures",
-    icon: Scan,
-    href: "/services/scanner",
-    color: "from-teal-500 to-teal-600",
-  },
-  {
-    title: "Contact Verification",
-    description: "Verify phone numbers & addresses",
-    icon: UserCheck,
-    href: "/services/verification",
-    color: "from-indigo-500 to-indigo-600",
-  },
-  {
-    title: "Pi Wallet",
-    description: "Manage your Pi coins & transactions",
-    icon: Wallet,
-    href: "/services/pi-wallet",
-    color: "from-yellow-500 to-yellow-600",
-  },
-  {
-    title: "My Requests",
-    description: "Track status of all your requests",
-    icon: ClipboardList,
-    href: "/services/requests",
-    color: "from-pink-500 to-pink-600",
-  },
-  {
-    title: "Support & Help",
-    description: "Live chat, tickets & FAQs",
-    icon: HelpCircle,
-    href: "/services/support",
-    color: "from-cyan-500 to-cyan-600",
-  },
-]
+// status "live" = fully working end to end. Switch a line to "live" only when its real implementation ships.
+const SERVICES = [
+  { key: "syndic", href: "/services/syndic", icon: Building2, status: "live" },
+  { key: "notifications", href: "/notifications", icon: Bell, status: "live" },
+  { key: "documents", href: "/services/documents", icon: FileText, status: "soon" },
+  { key: "scanner", href: "/services/scanner", icon: ScanLine, status: "soon" },
+  { key: "identity", href: "/services/identity", icon: IdCard, status: "soon" },
+  { key: "company", href: "/services/company-lookup", icon: Search, status: "soon" },
+  { key: "verification", href: "/services/verification", icon: ShieldCheck, status: "soon" },
+  { key: "payments", href: "/services/payments", icon: Wallet, status: "soon" },
+  { key: "support", href: "/services/support", icon: LifeBuoy, status: "soon" },
+] as const
 
-export default function AllServicesPage() {
+export default function ServicesPage() {
+  const router = useRouter()
+  const { t } = useI18n()
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <main className="pb-24 pt-20">
-        <div className="container max-w-2xl mx-auto px-4 py-6">
-          <div className="mb-6">
-            <h1 className="text-2xl font-bold mb-2">All Services</h1>
-            <p className="text-muted-foreground">Access all available e-services in one place</p>
-          </div>
-
-          <div className="grid gap-4">
-            {allServices.map((service) => {
-              const Icon = service.icon
-              return (
-                <Link key={service.title} href={service.href}>
-                  <Card className="p-4 hover:shadow-lg transition-shadow">
-                    <div className="flex items-center gap-4">
-                      <div
-                        className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${service.color} text-white`}
-                      >
-                        <Icon className="h-6 w-6" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <h3 className="font-semibold text-sm mb-1">{service.title}</h3>
-                        <p className="text-xs text-muted-foreground leading-relaxed">{service.description}</p>
-                      </div>
-                    </div>
-                  </Card>
-                </Link>
-              )
-            })}
-          </div>
+      <main className="container space-y-4 px-4 pb-24 pt-6">
+        <div>
+          <h1 className="text-2xl font-bold">{t("nav.services")}</h1>
+          <p className="text-sm text-muted-foreground">{t("services.subtitle")}</p>
         </div>
+        {SERVICES.map((s) => {
+          const live = s.status === "live"
+          return (
+            <Card key={s.key} className={live ? "cursor-pointer transition-colors hover:bg-accent/10" : "opacity-60"} onClick={() => live && router.push(s.href)}>
+              <CardContent className="flex items-center gap-4 p-4">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <s.icon className="h-6 w-6" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <p className="font-semibold">{t("svc." + s.key)}</p>
+                    {!live && <Badge variant="secondary">{t("common.soon")}</Badge>}
+                  </div>
+                  <p className="text-sm text-muted-foreground">{t("svc." + s.key + ".desc")}</p>
+                </div>
+                {live && <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground rtl:rotate-180" />}
+              </CardContent>
+            </Card>
+          )
+        })}
       </main>
       <BottomNav />
     </div>

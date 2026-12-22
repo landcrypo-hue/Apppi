@@ -8,7 +8,18 @@ import { requireUser } from "@/lib/server/pi-api"
 export async function POST(request: NextRequest) {
   try {
     const user = await requireUser(request)
-    await upsertUser(getDb(), user)
+    const db = getDb()
+    await upsertUser(db, user)
+    if (user.username) {
+      try {
+        await db
+          .prepare("UPDATE syndic_members SET uid = ? WHERE uid IS NULL AND pi_username IS NOT NULL AND lower(pi_username) = lower(?)")
+          .bind(user.uid, user.username)
+          .run()
+      } catch (e) {
+        console.error("[login] membership binding skipped:", e)
+      }
+    }
     return NextResponse.json(
       { id: user.uid, username: user.username, credits_balance: 0, terms_accepted: true },
       { headers: { "Cache-Control": "no-store" } },

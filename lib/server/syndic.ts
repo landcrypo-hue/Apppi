@@ -1,0 +1,758 @@
+import { NextResponse } from "next/server"
+import { getDb, type D1DatabaseLike, type D1StatementLike } from "@/lib/server/cloudflare"
+import { HttpError } from "@/lib/server/errors"
+import { errorResponse, readJson } from "@/lib/server/http"
+import { allocate } from "@/lib/server/money"
+import { notify, notifyStatements } from "@/lib/server/notify"
+import { requireUser, type PiUserInfo } from "@/lib/server/pi-api"
+import {
+  optDate, optEnum, optId, optInt, optNum, optStr, reqDate, reqDateTime, reqEnum, reqId, reqInt, reqMoney, reqStr, today,
+} from "@/lib/server/validate"
+
+type Row = Record<string, unknown>
+interface Ctx {
+  db: D1DatabaseLike
+  user: PiUserInfo
+  body: Record<string, unknown>
+  p: Record<string, string>
+  q: URLSearchParams
+}
+type Handler = (c: Ctx) => Promise<Record<string, unknown>>
+
+const ROLES = ["manager", "owner", "tenant"] as const
+const UNIT_KINDS = ["apartment", "shop", "parking", "cellar", "other"] as const
+const BASES = ["tantiemes", "equal", "surface"] as const
+const METHODS = ["cash", "bank", "pi", "other"] as const
+const PRIORITIES = ["low", "normal", "urgent"] as const
+const INCIDENT_STATUS = ["open", "in_progress", "resolved"] as const
+const EXPENSE_CATS = ["water", "electricity", "elevator", "cleaning", "guard", "insurance", "repairs", "garden", "admin", "reserve", "other"] as const
+const DOC_KINDS = ["regulation", "minutes", "insurance", "contract", "invoice", "plan", "notice", "other"] as const
+
+const LIMITS = { residencesPerUser: 10, units: 500, members: 1000, lines: 12 }
+
+// ── helpers ────────────────────────────────────────────────────────────────
+
+const ME = (a: number, b: number) => `(m.uid = ?${a} OR (m.uid IS NULL AND m.pi_username IS NOT NULL AND lower(m.pi_username) = lower(?${b})))`
+
+async function membership(c: Ctx, rid: string): Promise<{ id: string; role: (typeof ROLES)[number] } | null> {
+  const row = await c.db
+    .prepare(`SELECT m.id, m.role, m.uid FROM syndic_members m WHERE m.residence_id = ?1 AND ${ME(2, 3)} LIMIT 1`)
+    .bind(rid, c.user.uid, c.user.username)
+    .first<{ id: string; role: (typeof ROLES)[number]; uid: string | null }>()
+  if (!row) return null
+  if (!row.uid) await c.db.prepare("UPDATE syndic_members SET uid = ? WHERE id = ? AND uid IS NULL").bind(c.user.uid, row.id).run()
+  return { id: row.id, role: row.role }
+}
+
+async function need(c: Ctx, managerOnly = false) {
+  const rid = reqId(c.p.rid, "residence")
+  const m = await membership(c, rid)
+  if (!m) throw new HttpError(404, "Residence not found")
+  if (managerOnly && m.role !== "manager") throw new HttpError(403, "Manager access required")
+  return { rid, m }
+}
+
+async function assertOwnFile(c: Ctx, fileId: string): Promise<void> {
+  const row = await c.db.prepare("SELECT 1 AS ok FROM files WHERE id = ? AND owner_uid = ?").bind(fileId, c.user.uid).first()
+  if (!row) throw new HttpError(400, "Invalid file: upload it first")
+}
+
+function multiInsert(db: D1DatabaseLike, table: string, cols: string[], rows: unknown[][], maxParams = 90): D1StatementLike[] {
+  const per = Math.max(1, Math.floor(maxParams / cols.length))
+  const out: D1StatementLike[] = []
+  for (let i = 0; i < rows.length; i += per) {
+    const chunk = rows.slice(i, i + per)
+    const ph = chunk.map(() => `(${cols.map(() => "?").join(",")})`).join(",")
+    out.push(db.prepare(`INSERT INTO ${table} (${cols.join(",")}) VALUES ${ph}`).bind(...chunk.flat()))
+  }
+  return out
+}
+
+function piUsername(v: unknown): string | null {
+  const s = optStr(v, "pi_username", 60)
+  if (!s) return null
+  const u = s.replace(/^@/, "")
+  if (!/^[A-Za-z0-9_.-]{2,40}$/.test(u)) throw new HttpError(400, "Invalid pi_username")
+  return u
+}
+
+const link = (rid: string, tab?: string) => `/services/syndic/${rid}${tab ? `?tab=${tab}` : ""}`
+
+async function residenceName(db: D1DatabaseLike, rid: string): Promise<string> {
+  const r = await db.prepare("SELECT name FROM residences WHERE id = ?").bind(rid).first<{ name: string }>()
+  return r?.name ?? ""
+}
+
+async function memberUids(db: D1DatabaseLike, rid: string, exceptUid?: string): Promise<string[]> {
+  const rows = await db.prepare("SELECT uid FROM syndic_members WHERE residence_id = ? AND uid IS NOT NULL").bind(rid).all<{ uid: string }>()
+  return (rows.results ?? []).map((r) => r.uid).filter((u) => u !== exceptUid)
+}
+
+// ── route table ────────────────────────────────────────────────────────────
+
+interface RouteDef { method: string; re: RegExp; keys: string[]; h: Handler; status: number }
+const routes: RouteDef[] = []
+function add(method: string, path: string, h: Handler, status = 200) {
+  const keys: string[] = []
+  const re = new RegExp("^" + path.replace(/:([a-z]+)/g, (_m, k: string) => (keys.push(k), "([^/]+)")) + "$")
+  routes.push({ method, re, keys, h, status })
+}
+
+// ── residences ─────────────────────────────────────────────────────────────
+
+add("GET", "/residences", async (c) => {
+  if (c.user.username) {
+    await c.db
+      .prepare("UPDATE syndic_members SET uid = ? WHERE uid IS NULL AND pi_username IS NOT NULL AND lower(pi_username) = lower(?)")
+      .bind(c.user.uid, c.user.username)
+      .run()
+  }
+  const rows = await c.db
+    .prepare(
+      `SELECT r.id, r.name, r.address, r.city, r.floors, r.currency, r.created_at, m.role, m.id AS member_id,
+              (SELECT COUNT(*) FROM units u WHERE u.residence_id = r.id) AS unit_count
+       FROM residences r JOIN syndic_members m ON m.residence_id = r.id
+       WHERE ${ME(1, 2)} ORDER BY r.created_at DESC`,
+    )
+    .bind(c.user.uid, c.user.username)
+    .all<Row>()
+  return { residences: rows.results ?? [] }
+})
+
+add("POST", "/residences", async (c) => {
+  const name = reqStr(c.body.name, "name", 120)
+  const address = optStr(c.body.address, "address", 200)
+  const city = optStr(c.body.city, "city", 80)
+  const floors = optInt(c.body.floors, "floors", 0, 100, 0)
+  const cur = optStr(c.body.currency, "currency", 3) ?? "MAD"
+  if (!/^[A-Z]{3}$/.test(cur)) throw new HttpError(400, "Invalid currency")
+  const mine = await c.db.prepare("SELECT COUNT(*) AS n FROM residences WHERE created_by = ?").bind(c.user.uid).first<{ n: number }>()
+  if ((mine?.n ?? 0) >= LIMITS.residencesPerUser) throw new HttpError(409, "Residence limit reached")
+  const id = crypto.randomUUID()
+  const managerName = optStr(c.body.manager_name, "manager_name", 120) ?? c.user.username ?? "Manager"
+  await c.db.batch([
+    c.db.prepare("INSERT INTO residences (id, name, address, city, floors, currency, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, name, address, city, floors, cur, c.user.uid),
+    c.db.prepare("INSERT INTO syndic_members (id, residence_id, uid, pi_username, full_name, role) VALUES (?, ?, ?, ?, ?, 'manager')").bind(crypto.randomUUID(), id, c.user.uid, c.user.username || null, managerName),
+  ])
+  return { residence: { id, name } }
+}, 201)
+
+add("GET", "/residences/:rid", async (c) => {
+  const { rid, m } = await need(c)
+  const r = await c.db.prepare("SELECT id, name, address, city, floors, currency, notes, created_at FROM residences WHERE id = ?").bind(rid).first<Row>()
+  const counts = await c.db
+    .prepare(
+      `SELECT (SELECT COUNT(*) FROM units WHERE residence_id = ?1) AS units,
+              (SELECT COUNT(*) FROM syndic_members WHERE residence_id = ?1) AS members,
+              (SELECT COUNT(*) FROM incidents WHERE residence_id = ?1 AND status <> 'resolved') AS open_incidents`,
+    )
+    .bind(rid)
+    .first<Row>()
+  return { residence: r, role: m.role, member_id: m.id, counts }
+})
+
+add("PATCH", "/residences/:rid", async (c) => {
+  const { rid } = await need(c, true)
+  const sets: string[] = []
+  const vals: unknown[] = []
+  if (c.body.name !== undefined) { sets.push("name = ?"); vals.push(reqStr(c.body.name, "name", 120)) }
+  if (c.body.address !== undefined) { sets.push("address = ?"); vals.push(optStr(c.body.address, "address", 200)) }
+  if (c.body.city !== undefined) { sets.push("city = ?"); vals.push(optStr(c.body.city, "city", 80)) }
+  if (c.body.floors !== undefined) { sets.push("floors = ?"); vals.push(reqInt(c.body.floors, "floors", 0, 100)) }
+  if (c.body.notes !== undefined) { sets.push("notes = ?"); vals.push(optStr(c.body.notes, "notes", 1000)) }
+  if (!sets.length) throw new HttpError(400, "Nothing to update")
+  await c.db.prepare(`UPDATE residences SET ${sets.join(", ")} WHERE id = ?`).bind(...vals, rid).run()
+  return { ok: true }
+})
+
+add("DELETE", "/residences/:rid", async (c) => {
+  const { rid } = await need(c, true)
+  const name = await residenceName(c.db, rid)
+  if (c.q.get("confirm") !== name) throw new HttpError(400, "Type the residence name to confirm deletion")
+  const by = (sql: string) => c.db.prepare(sql).bind(rid)
+  await c.db.batch([
+    c.db.prepare("DELETE FROM invoice_lines WHERE invoice_id IN (SELECT id FROM invoices WHERE residence_id = ?)").bind(rid),
+    c.db.prepare("DELETE FROM charge_lines WHERE call_id IN (SELECT id FROM charge_calls WHERE residence_id = ?)").bind(rid),
+    by("DELETE FROM syndic_payments WHERE residence_id = ?"),
+    by("DELETE FROM invoices WHERE residence_id = ?"),
+    by("DELETE FROM charge_calls WHERE residence_id = ?"),
+    by("DELETE FROM expenses WHERE residence_id = ?"),
+    by("DELETE FROM syndic_documents WHERE residence_id = ?"),
+    by("DELETE FROM incidents WHERE residence_id = ?"),
+    by("DELETE FROM announcements WHERE residence_id = ?"),
+    by("DELETE FROM meetings WHERE residence_id = ?"),
+    by("DELETE FROM units WHERE residence_id = ?"),
+    by("DELETE FROM syndic_members WHERE residence_id = ?"),
+    by("DELETE FROM residences WHERE id = ?"),
+  ])
+  return { ok: true }
+})
+
+// ── units ──────────────────────────────────────────────────────────────────
+
+add("GET", "/residences/:rid/units", async (c) => {
+  const { rid } = await need(c)
+  const rows = await c.db
+    .prepare(
+      `SELECT u.id, u.number, u.floor, u.kind, u.surface_m2, u.tantiemes, u.owner_member_id, u.occupant_name, u.notes, m.full_name AS owner_name
+       FROM units u LEFT JOIN syndic_members m ON m.id = u.owner_member_id WHERE u.residence_id = ? ORDER BY u.floor, u.number`,
+    )
+    .bind(rid)
+    .all<Row>()
+  return { units: rows.results ?? [] }
+})
+
+async function checkOwner(c: Ctx, rid: string, ownerId: string | null) {
+  if (!ownerId) return
+  const ok = await c.db.prepare("SELECT 1 AS ok FROM syndic_members WHERE id = ? AND residence_id = ? AND role IN ('owner','manager')").bind(ownerId, rid).first()
+  if (!ok) throw new HttpError(400, "Invalid owner")
+}
+
+function uniqueGuard(e: unknown): never {
+  if (e instanceof Error && /UNIQUE/i.test(e.message)) throw new HttpError(409, "This unit number already exists")
+  throw e
+}
+
+add("POST", "/residences/:rid/units", async (c) => {
+  const { rid } = await need(c, true)
+  const n = await c.db.prepare("SELECT COUNT(*) AS n FROM units WHERE residence_id = ?").bind(rid).first<{ n: number }>()
+  if ((n?.n ?? 0) >= LIMITS.units) throw new HttpError(409, "Unit limit reached")
+  const number = reqStr(c.body.number, "number", 20)
+  const floor = optInt(c.body.floor, "floor", -5, 100, 0)
+  const kind = optEnum(c.body.kind, "kind", UNIT_KINDS, "apartment")
+  const surface = optNum(c.body.surface_m2, "surface_m2", 0, 100000, 0)
+  const tant = optInt(c.body.tantiemes, "tantiemes", 0, 1_000_000, 0)
+  const ownerId = optId(c.body.owner_member_id, "owner_member_id")
+  await checkOwner(c, rid, ownerId)
+  const id = crypto.randomUUID()
+  try {
+    await c.db
+      .prepare("INSERT INTO units (id, residence_id, number, floor, kind, surface_m2, tantiemes, owner_member_id, occupant_name, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, rid, number, floor, kind, surface, tant, ownerId, optStr(c.body.occupant_name, "occupant_name", 120), optStr(c.body.notes, "notes", 300))
+      .run()
+  } catch (e) { uniqueGuard(e) }
+  return { unit: { id, number } }
+}, 201)
+
+add("PATCH", "/residences/:rid/units/:uid", async (c) => {
+  const { rid } = await need(c, true)
+  const uid = reqId(c.p.uid, "unit")
+  const sets: string[] = []
+  const vals: unknown[] = []
+  if (c.body.number !== undefined) { sets.push("number = ?"); vals.push(reqStr(c.body.number, "number", 20)) }
+  if (c.body.floor !== undefined) { sets.push("floor = ?"); vals.push(reqInt(c.body.floor, "floor", -5, 100)) }
+  if (c.body.kind !== undefined) { sets.push("kind = ?"); vals.push(reqEnum(c.body.kind, "kind", UNIT_KINDS)) }
+  if (c.body.surface_m2 !== undefined) { sets.push("surface_m2 = ?"); vals.push(optNum(c.body.surface_m2, "surface_m2", 0, 100000, 0)) }
+  if (c.body.tantiemes !== undefined) { sets.push("tantiemes = ?"); vals.push(reqInt(c.body.tantiemes, "tantiemes", 0, 1_000_000)) }
+  if (c.body.occupant_name !== undefined) { sets.push("occupant_name = ?"); vals.push(optStr(c.body.occupant_name, "occupant_name", 120)) }
+  if (c.body.notes !== undefined) { sets.push("notes = ?"); vals.push(optStr(c.body.notes, "notes", 300)) }
+  if (c.body.owner_member_id !== undefined) {
+    const ownerId = optId(c.body.owner_member_id, "owner_member_id")
+    await checkOwner(c, rid, ownerId)
+    sets.push("owner_member_id = ?"); vals.push(ownerId)
+  }
+  if (!sets.length) throw new HttpError(400, "Nothing to update")
+  try {
+    await c.db.prepare(`UPDATE units SET ${sets.join(", ")} WHERE id = ? AND residence_id = ?`).bind(...vals, uid, rid).run()
+  } catch (e) { uniqueGuard(e) }
+  return { ok: true }
+})
+
+add("DELETE", "/residences/:rid/units/:uid", async (c) => {
+  const { rid } = await need(c, true)
+  const uid = reqId(c.p.uid, "unit")
+  const inv = await c.db.prepare("SELECT 1 AS ok FROM invoices WHERE unit_id = ? LIMIT 1").bind(uid).first()
+  if (inv) throw new HttpError(409, "This unit has invoices and cannot be deleted")
+  await c.db.prepare("DELETE FROM units WHERE id = ? AND residence_id = ?").bind(uid, rid).run()
+  return { ok: true }
+})
+
+// ── members ────────────────────────────────────────────────────────────────
+
+add("GET", "/residences/:rid/members", async (c) => {
+  const { rid, m } = await need(c)
+  const cols = m.role === "manager" ? "id, full_name, phone, email, pi_username, role, (uid IS NOT NULL) AS linked" : "id, full_name, role"
+  const rows = await c.db.prepare(`SELECT ${cols} FROM syndic_members WHERE residence_id = ? ORDER BY role, full_name`).bind(rid).all<Row>()
+  return { members: rows.results ?? [] }
+})
+
+add("POST", "/residences/:rid/members", async (c) => {
+  const { rid } = await need(c, true)
+  const n = await c.db.prepare("SELECT COUNT(*) AS n FROM syndic_members WHERE residence_id = ?").bind(rid).first<{ n: number }>()
+  if ((n?.n ?? 0) >= LIMITS.members) throw new HttpError(409, "Member limit reached")
+  const fullName = reqStr(c.body.full_name, "full_name", 120)
+  const role = optEnum(c.body.role, "role", ROLES, "owner")
+  const uname = piUsername(c.body.pi_username)
+  if (uname) {
+    const dup = await c.db.prepare("SELECT 1 AS ok FROM syndic_members WHERE residence_id = ? AND lower(pi_username) = lower(?)").bind(rid, uname).first()
+    if (dup) throw new HttpError(409, "This Pi username is already a member")
+  }
+  const known = uname ? await c.db.prepare("SELECT uid FROM users WHERE lower(username) = lower(?)").bind(uname).first<{ uid: string }>() : null
+  const id = crypto.randomUUID()
+  await c.db
+    .prepare("INSERT INTO syndic_members (id, residence_id, uid, pi_username, full_name, phone, email, role) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, rid, known?.uid ?? null, uname, fullName, optStr(c.body.phone, "phone", 40), optStr(c.body.email, "email", 120), role)
+    .run()
+  if (known?.uid) {
+    await notify(c.db, [known.uid], { kind: "syndic", title: "Added to a residence", body: await residenceName(c.db, rid), link: link(rid) })
+  }
+  return { member: { id, linked: !!known } }
+}, 201)
+
+async function managerCount(c: Ctx, rid: string): Promise<number> {
+  const r = await c.db.prepare("SELECT COUNT(*) AS n FROM syndic_members WHERE residence_id = ? AND role = 'manager'").bind(rid).first<{ n: number }>()
+  return r?.n ?? 0
+}
+
+add("PATCH", "/residences/:rid/members/:mid", async (c) => {
+  const { rid } = await need(c, true)
+  const mid = reqId(c.p.mid, "member")
+  const cur = await c.db.prepare("SELECT role FROM syndic_members WHERE id = ? AND residence_id = ?").bind(mid, rid).first<{ role: string }>()
+  if (!cur) throw new HttpError(404, "Member not found")
+  const sets: string[] = []
+  const vals: unknown[] = []
+  if (c.body.full_name !== undefined) { sets.push("full_name = ?"); vals.push(reqStr(c.body.full_name, "full_name", 120)) }
+  if (c.body.phone !== undefined) { sets.push("phone = ?"); vals.push(optStr(c.body.phone, "phone", 40)) }
+  if (c.body.email !== undefined) { sets.push("email = ?"); vals.push(optStr(c.body.email, "email", 120)) }
+  if (c.body.role !== undefined) {
+    const role = reqEnum(c.body.role, "role", ROLES)
+    if (cur.role === "manager" && role !== "manager" && (await managerCount(c, rid)) <= 1) throw new HttpError(409, "At least one manager is required")
+    sets.push("role = ?"); vals.push(role)
+  }
+  if (!sets.length) throw new HttpError(400, "Nothing to update")
+  await c.db.prepare(`UPDATE syndic_members SET ${sets.join(", ")} WHERE id = ? AND residence_id = ?`).bind(...vals, mid, rid).run()
+  return { ok: true }
+})
+
+add("DELETE", "/residences/:rid/members/:mid", async (c) => {
+  const { rid } = await need(c, true)
+  const mid = reqId(c.p.mid, "member")
+  const cur = await c.db.prepare("SELECT role FROM syndic_members WHERE id = ? AND residence_id = ?").bind(mid, rid).first<{ role: string }>()
+  if (!cur) throw new HttpError(404, "Member not found")
+  if (cur.role === "manager" && (await managerCount(c, rid)) <= 1) throw new HttpError(409, "At least one manager is required")
+  await c.db.batch([
+    c.db.prepare("UPDATE units SET owner_member_id = NULL WHERE owner_member_id = ? AND residence_id = ?").bind(mid, rid),
+    c.db.prepare("DELETE FROM syndic_members WHERE id = ? AND residence_id = ?").bind(mid, rid),
+  ])
+  return { ok: true }
+})
+
+// ── charge calls (appels de fonds) ─────────────────────────────────────────
+
+add("GET", "/residences/:rid/calls", async (c) => {
+  const { rid } = await need(c, true)
+  const rows = await c.db
+    .prepare(
+      `SELECT c.id, c.seq, c.title, c.period_label, c.due_date, c.total, c.status, c.created_at,
+              (SELECT COUNT(*) FROM invoices i WHERE i.call_id = c.id) AS invoice_count,
+              (SELECT COALESCE(SUM(paid), 0) FROM invoices i WHERE i.call_id = c.id) AS collected
+       FROM charge_calls c WHERE c.residence_id = ? ORDER BY c.seq DESC`,
+    )
+    .bind(rid)
+    .all<Row>()
+  return { calls: rows.results ?? [] }
+})
+
+add("POST", "/residences/:rid/calls", async (c) => {
+  const { rid } = await need(c, true)
+  const title = reqStr(c.body.title, "title", 120)
+  const period = optStr(c.body.period_label, "period_label", 40)
+  const due = reqDate(c.body.due_date, "due_date")
+  const rawLines = Array.isArray(c.body.lines) ? c.body.lines : []
+  if (rawLines.length < 1 || rawLines.length > LIMITS.lines) throw new HttpError(400, `Between 1 and ${LIMITS.lines} charge lines are required`)
+
+  const lines = rawLines.map((l: unknown, i: number) => {
+    const o = (l && typeof l === "object" ? l : {}) as Record<string, unknown>
+    return {
+      id: crypto.randomUUID(),
+      category: reqEnum(o.category, `lines[${i}].category`, EXPENSE_CATS),
+      label: reqStr(o.label ?? o.category, `lines[${i}].label`, 100),
+      amount: reqMoney(o.amount, `lines[${i}].amount`),
+      basis: reqEnum(o.basis ?? "tantiemes", `lines[${i}].basis`, BASES),
+    }
+  })
+
+  const unitRows = await c.db
+    .prepare("SELECT u.id, u.number, u.tantiemes, u.surface_m2, u.owner_member_id, m.uid AS owner_uid FROM units u LEFT JOIN syndic_members m ON m.id = u.owner_member_id WHERE u.residence_id = ? ORDER BY u.number")
+    .bind(rid)
+    .all<{ id: string; number: string; tantiemes: number; surface_m2: number; owner_member_id: string | null; owner_uid: string | null }>()
+  const units = unitRows.results ?? []
+  if (!units.length) throw new HttpError(400, "Add units before issuing a charge call")
+
+  const per = new Map<string, { total: number; parts: Array<{ lineId: string; label: string; amount: number }> }>()
+  units.forEach((u) => per.set(u.id, { total: 0, parts: [] }))
+  for (const line of lines) {
+    const weights = units.map((u) => (line.basis === "tantiemes" ? u.tantiemes : line.basis === "equal" ? 1 : Math.round(u.surface_m2 * 100)))
+    if (weights.reduce((a, b) => a + b, 0) <= 0) {
+      throw new HttpError(400, `No unit has a positive ${line.basis === "tantiemes" ? "tantiemes" : "surface"} value for "${line.label}"`)
+    }
+    const parts = allocate(line.amount, weights)
+    units.forEach((u, i) => {
+      if (parts[i] > 0) {
+        const e = per.get(u.id)!
+        e.total += parts[i]
+        e.parts.push({ lineId: line.id, label: line.label, amount: parts[i] })
+      }
+    })
+  }
+
+  const total = lines.reduce((a, l) => a + l.amount, 0)
+  const seqRow = await c.db.prepare("SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM charge_calls WHERE residence_id = ?").bind(rid).first<{ seq: number }>()
+  const seq = seqRow?.seq ?? 1
+  const callId = crypto.randomUUID()
+
+  const invoiceRows: unknown[][] = []
+  const lineRows: unknown[][] = []
+  for (const u of units) {
+    const e = per.get(u.id)!
+    if (e.total <= 0) continue
+    const invId = crypto.randomUUID()
+    invoiceRows.push([invId, rid, callId, u.id, u.owner_member_id, `FA-${String(seq).padStart(3, "0")}-${u.number}`.slice(0, 40), e.total, due])
+    for (const p of e.parts) lineRows.push([invId, p.lineId, p.label, p.amount])
+  }
+
+  await c.db.batch([
+    c.db.prepare("INSERT INTO charge_calls (id, residence_id, seq, title, period_label, due_date, total, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(callId, rid, seq, title, period, due, total, c.user.uid),
+    ...multiInsert(c.db, "charge_lines", ["id", "call_id", "category", "label", "amount", "basis"], lines.map((l) => [l.id, callId, l.category, l.label, l.amount, l.basis])),
+    ...multiInsert(c.db, "invoices", ["id", "residence_id", "call_id", "unit_id", "member_id", "number", "amount", "due_date"], invoiceRows),
+    ...multiInsert(c.db, "invoice_lines", ["invoice_id", "line_id", "label", "amount"], lineRows),
+  ])
+
+  await notify(c.db, units.map((u) => u.owner_uid), { kind: "invoice", title: "New charge call", body: `${title} - due ${due}`, link: link(rid, "invoices") })
+  return { call: { id: callId, seq, total, invoices: invoiceRows.length } }
+}, 201)
+
+add("POST", "/residences/:rid/calls/:cid/cancel", async (c) => {
+  const { rid } = await need(c, true)
+  const cid = reqId(c.p.cid, "call")
+  const call = await c.db.prepare("SELECT status FROM charge_calls WHERE id = ? AND residence_id = ?").bind(cid, rid).first<{ status: string }>()
+  if (!call) throw new HttpError(404, "Charge call not found")
+  if (call.status === "cancelled") return { ok: true }
+  const paid = await c.db.prepare("SELECT COALESCE(SUM(paid), 0) AS p FROM invoices WHERE call_id = ?").bind(cid).first<{ p: number }>()
+  if ((paid?.p ?? 0) > 0) throw new HttpError(409, "Payments exist: void them before cancelling this call")
+  await c.db.batch([
+    c.db.prepare("UPDATE charge_calls SET status = 'cancelled' WHERE id = ?").bind(cid),
+    c.db.prepare("UPDATE invoices SET status = 'cancelled' WHERE call_id = ?").bind(cid),
+  ])
+  return { ok: true }
+})
+
+// ── invoices & payments ────────────────────────────────────────────────────
+
+add("GET", "/residences/:rid/invoices", async (c) => {
+  const { rid, m } = await need(c)
+  const status = c.q.get("status")
+  const unit = c.q.get("unit")
+  const where: string[] = ["i.residence_id = ?"]
+  const vals: unknown[] = [rid]
+  if (m.role !== "manager") { where.push("(i.member_id = ? OR u.owner_member_id = ?)"); vals.push(m.id, m.id) }
+  if (status) { where.push("i.status = ?"); vals.push(reqEnum(status, "status", ["unpaid", "partial", "paid", "cancelled"] as const)) }
+  if (unit) { where.push("i.unit_id = ?"); vals.push(reqId(unit, "unit")) }
+  const rows = await c.db
+    .prepare(
+      `SELECT i.id, i.number, i.amount, i.paid, i.status, i.due_date, i.call_id, i.unit_id, u.number AS unit_number, mm.full_name AS owner_name, k.title AS call_title
+       FROM invoices i JOIN units u ON u.id = i.unit_id JOIN charge_calls k ON k.id = i.call_id LEFT JOIN syndic_members mm ON mm.id = u.owner_member_id
+       WHERE ${where.join(" AND ")} ORDER BY k.seq DESC, u.number LIMIT 1000`,
+    )
+    .bind(...vals)
+    .all<Row>()
+  return { invoices: rows.results ?? [] }
+})
+
+add("GET", "/residences/:rid/invoices/:iid", async (c) => {
+  const { rid, m } = await need(c)
+  const iid = reqId(c.p.iid, "invoice")
+  const inv = await c.db
+    .prepare(
+      `SELECT i.id, i.number, i.amount, i.paid, i.status, i.due_date, i.member_id, u.number AS unit_number, u.owner_member_id, mm.full_name AS owner_name, k.title AS call_title, k.period_label
+       FROM invoices i JOIN units u ON u.id = i.unit_id JOIN charge_calls k ON k.id = i.call_id LEFT JOIN syndic_members mm ON mm.id = u.owner_member_id
+       WHERE i.id = ? AND i.residence_id = ?`,
+    )
+    .bind(iid, rid)
+    .first<Row>()
+  if (!inv || (m.role !== "manager" && inv.member_id !== m.id && inv.owner_member_id !== m.id)) throw new HttpError(404, "Invoice not found")
+  const lines = await c.db.prepare("SELECT label, amount FROM invoice_lines WHERE invoice_id = ?").bind(iid).all<Row>()
+  const pays = await c.db.prepare("SELECT id, amount, method, reference, paid_at, receipt_number FROM syndic_payments WHERE invoice_id = ? ORDER BY paid_at, created_at").bind(iid).all<Row>()
+  return { invoice: inv, lines: lines.results ?? [], payments: pays.results ?? [] }
+})
+
+add("POST", "/residences/:rid/invoices/:iid/payments", async (c) => {
+  const { rid } = await need(c, true)
+  const iid = reqId(c.p.iid, "invoice")
+  const amount = reqMoney(c.body.amount, "amount")
+  const method = reqEnum(c.body.method, "method", METHODS)
+  const reference = optStr(c.body.reference, "reference", 80)
+  const paidAt = optDate(c.body.paid_at, "paid_at") ?? today()
+
+  const inv = await c.db
+    .prepare("SELECT i.amount, i.paid, i.status, i.number, m.uid AS owner_uid FROM invoices i JOIN units u ON u.id = i.unit_id LEFT JOIN syndic_members m ON m.id = COALESCE(i.member_id, u.owner_member_id) WHERE i.id = ? AND i.residence_id = ?")
+    .bind(iid, rid)
+    .first<{ amount: number; paid: number; status: string; number: string; owner_uid: string | null }>()
+  if (!inv) throw new HttpError(404, "Invoice not found")
+  if (inv.status === "cancelled" || inv.status === "paid") throw new HttpError(409, "This invoice is already settled or cancelled")
+  if (amount > inv.amount - inv.paid) throw new HttpError(400, "Amount exceeds the remaining balance")
+
+  const cnt = await c.db.prepare("SELECT COUNT(*) AS n FROM syndic_payments WHERE residence_id = ?").bind(rid).first<{ n: number }>()
+  const receipt = `REC-${new Date().getUTCFullYear()}-${String((cnt?.n ?? 0) + 1).padStart(5, "0")}`
+  const pid = crypto.randomUUID()
+
+  // Both statements are guarded by the remaining balance, so concurrent requests cannot overpay.
+  await c.db.batch([
+    c.db
+      .prepare(
+        `INSERT INTO syndic_payments (id, residence_id, invoice_id, amount, method, reference, paid_at, receipt_number, recorded_by)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM invoices WHERE id = ? AND residence_id = ? AND status IN ('unpaid','partial') AND paid + ? <= amount)`,
+      )
+      .bind(pid, rid, iid, amount, method, reference, paidAt, receipt, c.user.uid, iid, rid, amount),
+    c.db
+      .prepare(
+        `UPDATE invoices SET paid = paid + ?, status = CASE WHEN paid + ? >= amount THEN 'paid' ELSE 'partial' END
+         WHERE id = ? AND status IN ('unpaid','partial') AND paid + ? <= amount AND EXISTS (SELECT 1 FROM syndic_payments WHERE id = ?)`,
+      )
+      .bind(amount, amount, iid, amount, pid),
+  ])
+  const saved = await c.db.prepare("SELECT 1 AS ok FROM syndic_payments WHERE id = ?").bind(pid).first()
+  if (!saved) throw new HttpError(409, "Payment was not recorded (balance changed). Refresh and retry.")
+
+  await notify(c.db, [inv.owner_uid], { kind: "payment", title: "Payment recorded", body: `${inv.number} - receipt ${receipt}`, link: link(rid, "invoices") })
+  return { payment: { id: pid, receipt_number: receipt } }
+}, 201)
+
+add("DELETE", "/residences/:rid/payments/:pid", async (c) => {
+  const { rid } = await need(c, true)
+  const pid = reqId(c.p.pid, "payment")
+  const pay = await c.db.prepare("SELECT invoice_id FROM syndic_payments WHERE id = ? AND residence_id = ?").bind(pid, rid).first<{ invoice_id: string }>()
+  if (!pay) throw new HttpError(404, "Payment not found")
+  await c.db.batch([
+    c.db
+      .prepare(
+        `UPDATE invoices SET paid = paid - (SELECT amount FROM syndic_payments WHERE id = ?1),
+           status = CASE WHEN paid - (SELECT amount FROM syndic_payments WHERE id = ?1) <= 0 THEN 'unpaid' ELSE 'partial' END
+         WHERE id = ?2 AND status <> 'cancelled'`,
+      )
+      .bind(pid, pay.invoice_id),
+    c.db.prepare("DELETE FROM syndic_payments WHERE id = ?").bind(pid),
+  ])
+  return { ok: true }
+})
+
+// ── expenses ───────────────────────────────────────────────────────────────
+
+add("GET", "/residences/:rid/expenses", async (c) => {
+  const { rid } = await need(c)
+  const rows = await c.db.prepare("SELECT id, category, label, amount, spent_at, supplier, file_id FROM expenses WHERE residence_id = ? ORDER BY spent_at DESC, created_at DESC LIMIT 500").bind(rid).all<Row>()
+  return { expenses: rows.results ?? [] }
+})
+
+add("POST", "/residences/:rid/expenses", async (c) => {
+  const { rid } = await need(c, true)
+  const fileId = optId(c.body.file_id, "file_id")
+  if (fileId) await assertOwnFile(c, fileId)
+  const id = crypto.randomUUID()
+  await c.db
+    .prepare("INSERT INTO expenses (id, residence_id, category, label, amount, spent_at, supplier, file_id, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, rid, reqEnum(c.body.category, "category", EXPENSE_CATS), reqStr(c.body.label, "label", 120), reqMoney(c.body.amount, "amount"), reqDate(c.body.spent_at ?? today(), "spent_at"), optStr(c.body.supplier, "supplier", 120), fileId, c.user.uid)
+    .run()
+  return { expense: { id } }
+}, 201)
+
+add("DELETE", "/residences/:rid/expenses/:eid", async (c) => {
+  const { rid } = await need(c, true)
+  await c.db.prepare("DELETE FROM expenses WHERE id = ? AND residence_id = ?").bind(reqId(c.p.eid, "expense"), rid).run()
+  return { ok: true }
+})
+
+// ── documents ──────────────────────────────────────────────────────────────
+
+add("GET", "/residences/:rid/documents", async (c) => {
+  const { rid } = await need(c)
+  const rows = await c.db.prepare("SELECT d.id, d.kind, d.title, d.file_id, d.created_at, f.name AS file_name, f.mime, f.size FROM syndic_documents d JOIN files f ON f.id = d.file_id WHERE d.residence_id = ? ORDER BY d.created_at DESC").bind(rid).all<Row>()
+  return { documents: rows.results ?? [] }
+})
+
+add("POST", "/residences/:rid/documents", async (c) => {
+  const { rid } = await need(c, true)
+  const fileId = reqId(c.body.file_id, "file_id")
+  await assertOwnFile(c, fileId)
+  const id = crypto.randomUUID()
+  const title = reqStr(c.body.title, "title", 120)
+  await c.db.prepare("INSERT INTO syndic_documents (id, residence_id, kind, title, file_id, created_by) VALUES (?, ?, ?, ?, ?, ?)").bind(id, rid, reqEnum(c.body.kind, "kind", DOC_KINDS), title, fileId, c.user.uid).run()
+  await notify(c.db, await memberUids(c.db, rid, c.user.uid), { kind: "document", title: "New document", body: title, link: link(rid, "documents") })
+  return { document: { id } }
+}, 201)
+
+add("DELETE", "/residences/:rid/documents/:did", async (c) => {
+  const { rid } = await need(c, true)
+  await c.db.prepare("DELETE FROM syndic_documents WHERE id = ? AND residence_id = ?").bind(reqId(c.p.did, "document"), rid).run()
+  return { ok: true }
+})
+
+// ── incidents ──────────────────────────────────────────────────────────────
+
+add("GET", "/residences/:rid/incidents", async (c) => {
+  const { rid } = await need(c)
+  const rows = await c.db
+    .prepare(
+      `SELECT i.id, i.title, i.description, i.priority, i.status, i.photo_file_id, i.resolution, i.created_at, i.updated_at, u.number AS unit_number, m.full_name AS reporter_name
+       FROM incidents i LEFT JOIN units u ON u.id = i.unit_id LEFT JOIN syndic_members m ON m.residence_id = i.residence_id AND m.uid = i.reported_by
+       WHERE i.residence_id = ? ORDER BY CASE i.status WHEN 'resolved' THEN 1 ELSE 0 END, i.created_at DESC LIMIT 300`,
+    )
+    .bind(rid)
+    .all<Row>()
+  return { incidents: rows.results ?? [] }
+})
+
+add("POST", "/residences/:rid/incidents", async (c) => {
+  const { rid } = await need(c)
+  const unitId = optId(c.body.unit_id, "unit_id")
+  if (unitId) {
+    const ok = await c.db.prepare("SELECT 1 AS ok FROM units WHERE id = ? AND residence_id = ?").bind(unitId, rid).first()
+    if (!ok) throw new HttpError(400, "Invalid unit")
+  }
+  const photo = optId(c.body.photo_file_id, "photo_file_id")
+  if (photo) await assertOwnFile(c, photo)
+  const id = crypto.randomUUID()
+  const title = reqStr(c.body.title, "title", 120)
+  await c.db
+    .prepare("INSERT INTO incidents (id, residence_id, unit_id, reported_by, title, description, priority, photo_file_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, rid, unitId, c.user.uid, title, optStr(c.body.description, "description", 1000), optEnum(c.body.priority, "priority", PRIORITIES, "normal"), photo)
+    .run()
+  const mgr = await c.db.prepare("SELECT uid FROM syndic_members WHERE residence_id = ? AND role = 'manager' AND uid IS NOT NULL").bind(rid).all<{ uid: string }>()
+  await notify(c.db, (mgr.results ?? []).map((r) => r.uid).filter((u) => u !== c.user.uid), { kind: "incident", title: "New incident reported", body: title, link: link(rid, "incidents") })
+  return { incident: { id } }
+}, 201)
+
+add("PATCH", "/residences/:rid/incidents/:iid", async (c) => {
+  const { rid } = await need(c, true)
+  const iid = reqId(c.p.iid, "incident")
+  const cur = await c.db.prepare("SELECT reported_by, title FROM incidents WHERE id = ? AND residence_id = ?").bind(iid, rid).first<{ reported_by: string; title: string }>()
+  if (!cur) throw new HttpError(404, "Incident not found")
+  const sets: string[] = ["updated_at = datetime('now')"]
+  const vals: unknown[] = []
+  if (c.body.status !== undefined) { sets.push("status = ?"); vals.push(reqEnum(c.body.status, "status", INCIDENT_STATUS)) }
+  if (c.body.priority !== undefined) { sets.push("priority = ?"); vals.push(reqEnum(c.body.priority, "priority", PRIORITIES)) }
+  if (c.body.resolution !== undefined) { sets.push("resolution = ?"); vals.push(optStr(c.body.resolution, "resolution", 1000)) }
+  if (sets.length === 1) throw new HttpError(400, "Nothing to update")
+  await c.db.prepare(`UPDATE incidents SET ${sets.join(", ")} WHERE id = ? AND residence_id = ?`).bind(...vals, iid, rid).run()
+  await notify(c.db, [cur.reported_by].filter((u) => u !== c.user.uid), { kind: "incident", title: "Incident updated", body: cur.title, link: link(rid, "incidents") })
+  return { ok: true }
+})
+
+// ── announcements & meetings ───────────────────────────────────────────────
+
+add("GET", "/residences/:rid/announcements", async (c) => {
+  const { rid } = await need(c)
+  const rows = await c.db.prepare("SELECT id, title, body, created_at FROM announcements WHERE residence_id = ? ORDER BY created_at DESC LIMIT 100").bind(rid).all<Row>()
+  return { announcements: rows.results ?? [] }
+})
+
+add("POST", "/residences/:rid/announcements", async (c) => {
+  const { rid } = await need(c, true)
+  const title = reqStr(c.body.title, "title", 120)
+  const body = reqStr(c.body.body, "body", 2000)
+  const id = crypto.randomUUID()
+  await c.db.prepare("INSERT INTO announcements (id, residence_id, title, body, created_by) VALUES (?, ?, ?, ?, ?)").bind(id, rid, title, body, c.user.uid).run()
+  await notify(c.db, await memberUids(c.db, rid, c.user.uid), { kind: "announcement", title, body: body.slice(0, 140), link: link(rid, "news") })
+  return { announcement: { id } }
+}, 201)
+
+add("DELETE", "/residences/:rid/announcements/:aid", async (c) => {
+  const { rid } = await need(c, true)
+  await c.db.prepare("DELETE FROM announcements WHERE id = ? AND residence_id = ?").bind(reqId(c.p.aid, "announcement"), rid).run()
+  return { ok: true }
+})
+
+add("GET", "/residences/:rid/meetings", async (c) => {
+  const { rid } = await need(c)
+  const rows = await c.db.prepare("SELECT id, title, held_at, location, agenda, minutes_file_id FROM meetings WHERE residence_id = ? ORDER BY held_at DESC LIMIT 100").bind(rid).all<Row>()
+  return { meetings: rows.results ?? [] }
+})
+
+add("POST", "/residences/:rid/meetings", async (c) => {
+  const { rid } = await need(c, true)
+  const title = reqStr(c.body.title, "title", 120)
+  const heldAt = reqDateTime(c.body.held_at, "held_at")
+  const minutes = optId(c.body.minutes_file_id, "minutes_file_id")
+  if (minutes) await assertOwnFile(c, minutes)
+  const id = crypto.randomUUID()
+  await c.db
+    .prepare("INSERT INTO meetings (id, residence_id, title, held_at, location, agenda, minutes_file_id, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, rid, title, heldAt, optStr(c.body.location, "location", 160), optStr(c.body.agenda, "agenda", 2000), minutes, c.user.uid)
+    .run()
+  await notify(c.db, await memberUids(c.db, rid, c.user.uid), { kind: "meeting", title: "Meeting scheduled", body: `${title} - ${heldAt.replace("T", " ")}`, link: link(rid, "news") })
+  return { meeting: { id } }
+}, 201)
+
+add("DELETE", "/residences/:rid/meetings/:mid", async (c) => {
+  const { rid } = await need(c, true)
+  await c.db.prepare("DELETE FROM meetings WHERE id = ? AND residence_id = ?").bind(reqId(c.p.mid, "meeting"), rid).run()
+  return { ok: true }
+})
+
+// ── summary ────────────────────────────────────────────────────────────────
+
+add("GET", "/residences/:rid/summary", async (c) => {
+  const { rid, m } = await need(c)
+  const mine = m.role !== "manager"
+  const filter = mine ? "AND (i.member_id = ?3 OR u.owner_member_id = ?3)" : ""
+  const agg = await c.db
+    .prepare(
+      `SELECT COALESCE(SUM(i.amount), 0) AS invoiced, COALESCE(SUM(i.paid), 0) AS collected,
+              COALESCE(SUM(CASE WHEN i.due_date < ?2 AND i.status IN ('unpaid','partial') THEN i.amount - i.paid ELSE 0 END), 0) AS overdue,
+              COUNT(CASE WHEN i.status IN ('unpaid','partial') THEN 1 END) AS open_count
+       FROM invoices i JOIN units u ON u.id = i.unit_id WHERE i.residence_id = ?1 AND i.status <> 'cancelled' ${filter}`,
+    )
+    .bind(...(mine ? [rid, today(), m.id] : [rid, today()]))
+    .first<Row>()
+  const exp = await c.db.prepare("SELECT COALESCE(SUM(amount), 0) AS total FROM expenses WHERE residence_id = ?").bind(rid).first<{ total: number }>()
+  const tant = await c.db.prepare("SELECT COALESCE(SUM(tantiemes), 0) AS total FROM units WHERE residence_id = ?").bind(rid).first<{ total: number }>()
+  const arrears = mine
+    ? []
+    : ((
+        await c.db
+          .prepare(
+            `SELECT u.number, mm.full_name AS owner_name, SUM(i.amount - i.paid) AS due FROM invoices i JOIN units u ON u.id = i.unit_id LEFT JOIN syndic_members mm ON mm.id = u.owner_member_id
+             WHERE i.residence_id = ? AND i.status IN ('unpaid','partial') GROUP BY u.id HAVING due > 0 ORDER BY due DESC LIMIT 10`,
+          )
+          .bind(rid)
+          .all<Row>()
+      ).results ?? [])
+  const invoiced = Number(agg?.invoiced ?? 0)
+  const collected = Number(agg?.collected ?? 0)
+  return {
+    role: m.role,
+    invoiced,
+    collected,
+    outstanding: invoiced - collected,
+    overdue: Number(agg?.overdue ?? 0),
+    open_count: Number(agg?.open_count ?? 0),
+    expenses_total: exp?.total ?? 0,
+    balance: collected - (exp?.total ?? 0),
+    tantiemes_total: tant?.total ?? 0,
+    arrears,
+  }
+})
+
+// ── dispatcher ─────────────────────────────────────────────────────────────
+
+export async function handleSyndic(request: Request): Promise<Response> {
+  try {
+    const url = new URL(request.url)
+    const path = (url.pathname.replace(/^\/api\/syndic/, "").replace(/\/+$/, "") || "/")
+    const method = request.method.toUpperCase()
+    const found = routes.find((r) => r.method === method && r.re.test(path))
+    if (!found) throw new HttpError(404, "Not found")
+    const match = found.re.exec(path)!
+    const p: Record<string, string> = {}
+    found.keys.forEach((k, i) => (p[k] = decodeURIComponent(match[i + 1])))
+
+    const user = await requireUser(request)
+    const body = method === "POST" || method === "PATCH" ? await readJson(request) : {}
+    const data = await found.h({ db: getDb(), user, body, p, q: url.searchParams })
+    return NextResponse.json({ success: true, ...data }, { status: found.status, headers: { "Cache-Control": "no-store" } })
+  } catch (error) {
+    return errorResponse(error)
+  }
+}
+
+export { notifyStatements }

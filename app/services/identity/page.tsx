@@ -1,128 +1,182 @@
 "use client"
 
+import { useCallback, useEffect, useRef, useState } from "react"
+import { Camera, Download, FileText, Loader2, Lock, Trash2, Upload } from "lucide-react"
 import { Header } from "@/components/header"
 import { BottomNav } from "@/components/bottom-nav"
-import { Card } from "@/components/ui/card"
+import { RequireAuth } from "@/components/require-auth"
+import { VaultGate, lockVault } from "@/components/vault-gate"
+import { inputCls, Field } from "@/components/syndic/common"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Shield, Fingerprint, CreditCard, FileText, Upload, Lock, Eye } from "lucide-react"
+import { useI18n } from "@/contexts/i18n-context"
+import { compressImage } from "@/lib/api-client"
+import { DOC_KINDS, type DocItem, type DocKind, type Vault } from "@/lib/vault/vault"
+
+const MAX_BYTES = 8 * 1024 * 1024
+
+function isPdf(b: Uint8Array) {
+  return b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46
+}
+function isJpeg(b: Uint8Array) {
+  return b[0] === 0xff && b[1] === 0xd8
+}
+function isPng(b: Uint8Array) {
+  return b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47
+}
+
+function Docs({ vault }: { vault: Vault }) {
+  const { t, date } = useI18n()
+  const [items, setItems] = useState<DocItem[] | null>(null)
+  const [err, setErr] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [kind, setKind] = useState<DocKind>("id")
+  const [title, setTitle] = useState("")
+  const fileRef = useRef<HTMLInputElement>(null)
+  const camRef = useRef<HTMLInputElement>(null)
+
+  const load = useCallback(async () => {
+    try {
+      setItems(await vault.list())
+    } catch {
+      setItems([])
+    }
+  }, [vault])
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const onFile = async (f: File | undefined) => {
+    if (!f) return
+    setErr("")
+    setBusy(true)
+    try {
+      if (f.size > MAX_BYTES * 3) throw new Error(t("vault.tooBig"))
+      let bytes = new Uint8Array(await f.arrayBuffer())
+      let mime = ""
+      if (isPdf(bytes)) mime = "application/pdf"
+      else if (isJpeg(bytes) || isPng(bytes)) {
+        // Phone photos are shrunk before encryption to keep the vault light.
+        const blob = await compressImage(f, 2000, 0.85)
+        bytes = new Uint8Array(await blob.arrayBuffer())
+        mime = "image/jpeg"
+      } else throw new Error(t("vault.badType"))
+      if (bytes.length > MAX_BYTES) throw new Error(t("vault.tooBig"))
+      await vault.add({ title: title.trim() || t("vault.kind." + kind), kind, mime }, bytes.buffer as ArrayBuffer)
+      setTitle("")
+      await load()
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : t("vault.unavailable"))
+    } finally {
+      setBusy(false)
+      if (fileRef.current) fileRef.current.value = ""
+      if (camRef.current) camRef.current.value = ""
+    }
+  }
+
+  const view = async (d: DocItem) => {
+    try {
+      const buf = await vault.read(d.id)
+      const url = URL.createObjectURL(new Blob([buf], { type: d.mime }))
+      const a = document.createElement("a")
+      a.href = url
+      a.download = d.title + (d.mime === "application/pdf" ? ".pdf" : ".jpg")
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch {
+      setErr(t("vault.unavailable"))
+    }
+  }
+  const del = async (d: DocItem) => {
+    if (!confirm(t("common.confirmDelete"))) return
+    await vault.remove(d.id)
+    await load()
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <Field label={t("vault.docType")}>
+            <select className={inputCls} value={kind} onChange={(e) => setKind(e.target.value as DocKind)}>
+              {DOC_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {t("vault.kind." + k)}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label={t("vault.docTitle")}>
+            <input className={inputCls} value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} />
+          </Field>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="outline" disabled={busy} onClick={() => camRef.current?.click()}>
+              <Camera className="me-2 h-4 w-4" />
+              {t("vault.takePhoto")}
+            </Button>
+            <Button disabled={busy} onClick={() => fileRef.current?.click()}>
+              {busy ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : <Upload className="me-2 h-4 w-4" />}
+              {t("vault.import")}
+            </Button>
+          </div>
+          <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
+          <input ref={fileRef} type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
+          {err && <p className="text-sm text-destructive">{err}</p>}
+        </CardContent>
+      </Card>
+
+      {items === null ? (
+        <Loader2 className="mx-auto h-6 w-6 animate-spin" />
+      ) : items.length === 0 ? (
+        <p className="py-6 text-center text-sm text-muted-foreground">{t("vault.empty")}</p>
+      ) : (
+        items.map((d) => (
+          <Card key={d.id}>
+            <CardContent className="flex items-center gap-3 p-4">
+              <FileText className="h-6 w-6 shrink-0 text-primary" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">{d.title}</p>
+                <p className="text-xs text-muted-foreground">
+                  {t("vault.kind." + d.kind)} · {date(d.createdAt)} · {Math.max(1, Math.round(d.size / 1024))} KB
+                </p>
+              </div>
+              <Button size="icon" variant="outline" aria-label={t("vault.download")} onClick={() => view(d)}>
+                <Download className="h-4 w-4" />
+              </Button>
+              <Button size="icon" variant="outline" aria-label={t("common.delete")} onClick={() => del(d)}>
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </CardContent>
+          </Card>
+        ))
+      )}
+    </div>
+  )
+}
 
 export default function IdentityPage() {
-  const documents = [
-    { id: "1", name: "National ID (CIN)", type: "Identity", status: "verified", date: "2024-01-10" },
-    { id: "2", name: "Passport", type: "Identity", status: "verified", date: "2024-01-08" },
-    { id: "3", name: "Tax ID", type: "Tax", status: "pending", date: "2024-01-15" },
-  ]
-
+  const { t } = useI18n()
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <main className="container px-4 py-6 pb-24">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold mb-2">Identity Vault</h1>
-          <p className="text-sm text-muted-foreground">Secure storage for your personal documents</p>
+      <main className="container space-y-4 px-4 pb-24 pt-6">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h1 className="text-2xl font-bold">{t("svc.identity")}</h1>
+            <p className="text-sm text-muted-foreground">{t("vault.subtitle")}</p>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => lockVault()}>
+            <Lock className="me-1 h-4 w-4" />
+            {t("vault.lock")}
+          </Button>
         </div>
-
-        {/* Security Status */}
-        <Card className="p-4 mb-6 bg-gradient-to-br from-green-50 to-emerald-50 dark:from-green-950/20 dark:to-emerald-950/20">
-          <div className="flex items-start gap-3">
-            <div className="p-2 rounded-lg bg-green-500 text-white">
-              <Shield className="h-5 w-5" />
-            </div>
-            <div className="flex-1">
-              <h3 className="font-semibold text-green-900 dark:text-green-100 mb-1">Protected & Encrypted</h3>
-              <p className="text-sm text-green-800 dark:text-green-200 leading-relaxed">
-                All documents are encrypted with AES-256. Two-factor authentication enabled. Your data is secure.
-              </p>
-            </div>
-          </div>
-        </Card>
-
-        {/* Biometric Login */}
-        <Card className="p-4 mb-6">
-          <h2 className="font-semibold mb-3">Biometric Access</h2>
-          <div className="grid grid-cols-2 gap-3">
-            <Button variant="outline" className="h-auto flex-col gap-2 p-4 bg-transparent">
-              <Fingerprint className="h-8 w-8" />
-              <div className="text-xs">
-                <div className="font-semibold">Fingerprint</div>
-                <div className="text-green-600">Enabled</div>
-              </div>
-            </Button>
-            <Button variant="outline" className="h-auto flex-col gap-2 p-4 bg-transparent">
-              <Eye className="h-8 w-8" />
-              <div className="text-xs">
-                <div className="font-semibold">Face ID</div>
-                <div className="text-muted-foreground">Setup</div>
-              </div>
-            </Button>
-          </div>
-        </Card>
-
-        {/* Stored Documents */}
-        <div className="space-y-3 mb-6">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold">Stored Documents</h2>
-            <Button size="sm" variant="outline">
-              <Upload className="mr-2 h-4 w-4" />
-              Upload
-            </Button>
-          </div>
-          {documents.map((doc) => (
-            <Card key={doc.id} className="p-4">
-              <div className="flex items-start gap-3">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-purple-500/10 text-purple-600">
-                  {doc.type === "Identity" ? <CreditCard className="h-6 w-6" /> : <FileText className="h-6 w-6" />}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <div className="flex-1">
-                      <h3 className="font-semibold">{doc.name}</h3>
-                      <p className="text-sm text-muted-foreground">
-                        Uploaded: {new Date(doc.date).toLocaleDateString()}
-                      </p>
-                    </div>
-                    <Badge variant={doc.status === "verified" ? "default" : "secondary"}>
-                      {doc.status === "verified" ? "Verified" : "Pending"}
-                    </Badge>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="outline" className="flex-1 bg-transparent">
-                      <Eye className="mr-2 h-4 w-4" />
-                      View
-                    </Button>
-                    <Button size="sm" variant="outline">
-                      <Lock className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </Card>
-          ))}
-        </div>
-
-        {/* Security Features */}
-        <Card className="p-4">
-          <h3 className="font-semibold mb-3">Security Features</h3>
-          <ul className="space-y-2 text-sm">
-            <li className="flex items-start gap-2">
-              <div className="h-1.5 w-1.5 rounded-full bg-green-500 mt-1.5 shrink-0" />
-              <span>End-to-end encryption (AES-256)</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <div className="h-1.5 w-1.5 rounded-full bg-green-500 mt-1.5 shrink-0" />
-              <span>Multi-factor authentication (MFA)</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <div className="h-1.5 w-1.5 rounded-full bg-green-500 mt-1.5 shrink-0" />
-              <span>Biometric access control</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <div className="h-1.5 w-1.5 rounded-full bg-green-500 mt-1.5 shrink-0" />
-              <span>Audit logs and activity tracking</span>
-            </li>
-          </ul>
-        </Card>
+        <RequireAuth>
+          <VaultGate>{(vault) => <Docs vault={vault} />}</VaultGate>
+          <p className="text-xs text-muted-foreground">{t("vault.noBiometric")}</p>
+        </RequireAuth>
       </main>
       <BottomNav />
     </div>

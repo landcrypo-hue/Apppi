@@ -29,7 +29,7 @@ function readAsBase64(blob: Blob): Promise<string> {
 }
 
 // Phone photos are resized/compressed in the browser before upload.
-async function compressImage(file: File, maxSide = 1600, quality = 0.82): Promise<Blob> {
+export async function compressImage(file: File, maxSide = 1600, quality = 0.82): Promise<Blob> {
   const url = URL.createObjectURL(file)
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {

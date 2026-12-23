@@ -236,9 +236,9 @@ export const DICT: Record<string, [string, string, string]> = {
   "ماسح الوثائق"
  ],
  "svc.scanner.desc": [
-  "Scan, convert to PDF and sign",
-  "Numériser, convertir en PDF et signer",
-  "مسح وتحويل إلى PDF وتوقيع"
+  "Scan documents and convert them to PDF",
+  "Numériser des documents et les convertir en PDF",
+  "مسح المستندات وتحويلها إلى PDF"
  ],
  "svc.identity": [
   "Identity vault",
@@ -1134,5 +1134,290 @@ export const DICT: Record<string, [string, string, string]> = {
   "Delete this residence",
   "Supprimer cette résidence",
   "حذف هذه الإقامة"
- ]
+ ],
+ "scan.camera": [
+  "Take a photo",
+  "Prendre une photo",
+  "التقاط صورة"
+ ],
+ "scan.gallery": [
+  "From gallery",
+  "Depuis la galerie",
+  "من المعرض"
+ ],
+ "scan.defaultName": [
+  "Scanned document",
+  "Document scanné",
+  "مستند ممسوح"
+ ],
+ "scan.down": [
+  "Move down",
+  "Descendre",
+  "إلى الأسفل"
+ ],
+ "scan.up": [
+  "Move up",
+  "Monter",
+  "إلى الأعلى"
+ ],
+ "scan.empty": [
+  "No pages yet. Take a photo or pick images to start.",
+  "Aucune page. Prenez une photo ou choisissez des images pour commencer.",
+  "لا توجد صفحات بعد. التقط صورة أو اختر صورًا للبدء."
+ ],
+ "scan.exportFail": [
+  "Could not create the PDF.",
+  "Impossible de créer le PDF.",
+  "تعذر إنشاء ملف PDF."
+ ],
+ "scan.imagesOnly": [
+  "Only images are accepted here.",
+  "Seules les images sont acceptées ici.",
+  "الصور فقط مقبولة هنا."
+ ],
+ "scan.mode": [
+  "Filter",
+  "Filtre",
+  "المرشح"
+ ],
+ "scan.mode.document": [
+  "Document (black & white, shadow removal)",
+  "Document (noir et blanc, sans ombres)",
+  "مستند (أبيض وأسود، بدون ظلال)"
+ ],
+ "scan.mode.gray": [
+  "Grayscale",
+  "Niveaux de gris",
+  "تدرج رمادي"
+ ],
+ "scan.mode.original": [
+  "Original colors",
+  "Couleurs d'origine",
+  "الألوان الأصلية"
+ ],
+ "scan.name": [
+  "PDF name",
+  "Nom du PDF",
+  "اسم ملف PDF"
+ ],
+ "scan.page": [
+  "Page {n}",
+  "Page {n}",
+  "الصفحة {n}"
+ ],
+ "scan.pdf": [
+  "Download PDF ({n} pages)",
+  "Télécharger le PDF ({n} pages)",
+  "تنزيل PDF ({n} صفحات)"
+ ],
+ "scan.privacy": [
+  "Scanning happens on your phone. Nothing is sent to our servers.",
+  "Le scan se fait sur votre téléphone. Rien n'est envoyé à nos serveurs.",
+  "يتم المسح على هاتفك. لا يُرسل أي شيء إلى خوادمنا."
+ ],
+ "scan.readFail": [
+  "Could not read this image.",
+  "Impossible de lire cette image.",
+  "تعذرت قراءة هذه الصورة."
+ ],
+ "scan.rotate": [
+  "Rotate",
+  "Pivoter",
+  "تدوير"
+ ],
+ "scan.savedVault": [
+  "Saved to your encrypted vault.",
+  "Enregistré dans votre coffre-fort chiffré.",
+  "تم الحفظ في خزنتك المشفرة."
+ ],
+ "scan.share": [
+  "Share",
+  "Partager",
+  "مشاركة"
+ ],
+ "scan.subtitle": [
+  "Turn photos into a clean multi-page PDF.",
+  "Transformez des photos en PDF multipage propre.",
+  "حوّل الصور إلى ملف PDF متعدد الصفحات."
+ ],
+ "scan.toVault": [
+  "Save to encrypted vault",
+  "Enregistrer dans le coffre-fort",
+  "حفظ في الخزنة المشفرة"
+ ],
+ "vault.badType": [
+  "Only PDF, JPEG or PNG files are accepted.",
+  "Seuls les fichiers PDF, JPEG ou PNG sont acceptés.",
+  "الملفات المقبولة: PDF أو JPEG أو PNG فقط."
+ ],
+ "vault.create": [
+  "Create vault",
+  "Créer le coffre-fort",
+  "إنشاء الخزنة"
+ ],
+ "vault.createHint": [
+  "Choose a PIN of 6 to 12 digits. It encrypts your documents on this device.",
+  "Choisissez un code de 6 à 12 chiffres. Il chiffre vos documents sur cet appareil.",
+  "اختر رمزًا من 6 إلى 12 رقمًا. يشفّر مستنداتك على هذا الجهاز."
+ ],
+ "vault.createTitle": [
+  "Create your vault",
+  "Créez votre coffre-fort",
+  "أنشئ خزنتك"
+ ],
+ "vault.docTitle": [
+  "Title (optional)",
+  "Titre (facultatif)",
+  "العنوان (اختياري)"
+ ],
+ "vault.docType": [
+  "Document type",
+  "Type de document",
+  "نوع المستند"
+ ],
+ "vault.download": [
+  "Download",
+  "Télécharger",
+  "تنزيل"
+ ],
+ "vault.empty": [
+  "Your vault is empty.",
+  "Votre coffre-fort est vide.",
+  "خزنتك فارغة."
+ ],
+ "vault.erase": [
+  "Erase everything",
+  "Tout effacer",
+  "مسح كل شيء"
+ ],
+ "vault.eraseWarn": [
+  "This permanently deletes all documents in this vault on this device. It cannot be undone.",
+  "Cela supprime définitivement tous les documents de ce coffre-fort sur cet appareil. Irréversible.",
+  "سيؤدي هذا إلى حذف جميع المستندات نهائيًا من هذا الجهاز. لا يمكن التراجع."
+ ],
+ "vault.forgot": [
+  "Forgot your PIN?",
+  "PIN oublié ?",
+  "نسيت الرمز؟"
+ ],
+ "vault.import": [
+  "Import a file",
+  "Importer un fichier",
+  "استيراد ملف"
+ ],
+ "vault.kind.id": [
+  "National ID card (CIN)",
+  "Carte nationale (CIN)",
+  "البطاقة الوطنية (CIN)"
+ ],
+ "vault.kind.passport": [
+  "Passport",
+  "Passeport",
+  "جواز السفر"
+ ],
+ "vault.kind.license": [
+  "Driving license",
+  "Permis de conduire",
+  "رخصة السياقة"
+ ],
+ "vault.kind.residence": [
+  "Residence proof",
+  "Justificatif de domicile",
+  "إثبات السكن"
+ ],
+ "vault.kind.tax": [
+  "Tax document",
+  "Document fiscal",
+  "وثيقة ضريبية"
+ ],
+ "vault.kind.contract": [
+  "Contract",
+  "Contrat",
+  "عقد"
+ ],
+ "vault.kind.other": [
+  "Other",
+  "Autre",
+  "أخرى"
+ ],
+ "vault.lock": [
+  "Lock",
+  "Verrouiller",
+  "قفل"
+ ],
+ "vault.mismatch": [
+  "The two PINs do not match.",
+  "Les deux codes ne correspondent pas.",
+  "الرمزان غير متطابقين."
+ ],
+ "vault.noBiometric": [
+  "Fingerprint and face unlock are not available inside Pi Browser, so the vault uses a PIN. It locks automatically after 2 minutes.",
+  "L'empreinte et la reconnaissance faciale ne sont pas disponibles dans Pi Browser : le coffre-fort utilise un code PIN. Il se verrouille seul après 2 minutes.",
+  "البصمة والتعرف على الوجه غير متاحين داخل Pi Browser، لذا تستخدم الخزنة رمز PIN. تُقفل تلقائيًا بعد دقيقتين."
+ ],
+ "vault.pin": [
+  "PIN (6-12 digits)",
+  "Code PIN (6 à 12 chiffres)",
+  "رمز PIN (6 إلى 12 رقمًا)"
+ ],
+ "vault.pinConfirm": [
+  "Confirm PIN",
+  "Confirmez le code PIN",
+  "أكد رمز PIN"
+ ],
+ "vault.pinFormat": [
+  "The PIN must have 6 to 12 digits.",
+  "Le code doit comporter 6 à 12 chiffres.",
+  "يجب أن يتكون الرمز من 6 إلى 12 رقمًا."
+ ],
+ "vault.privacy": [
+  "Your documents are encrypted (AES-256) and stay on this device only. We cannot recover your PIN.",
+  "Vos documents sont chiffrés (AES-256) et restent uniquement sur cet appareil. Nous ne pouvons pas récupérer votre PIN.",
+  "مستنداتك مشفرة (AES-256) وتبقى على هذا الجهاز فقط. لا يمكننا استعادة رمز PIN."
+ ],
+ "vault.subtitle": [
+  "Encrypted storage for your personal documents, on this device.",
+  "Stockage chiffré de vos documents personnels, sur cet appareil.",
+  "تخزين مشفر لمستنداتك الشخصية على هذا الجهاز."
+ ],
+ "vault.takePhoto": [
+  "Take a photo",
+  "Prendre une photo",
+  "التقاط صورة"
+ ],
+ "vault.tooBig": [
+  "This file is too large (8 MB maximum).",
+  "Ce fichier est trop volumineux (8 Mo maximum).",
+  "الملف كبير جدًا (الحد الأقصى 8 ميغابايت)."
+ ],
+ "vault.tryLater": [
+  "Too many attempts. Try again in {s} seconds.",
+  "Trop de tentatives. Réessayez dans {s} secondes.",
+  "محاولات كثيرة. أعد المحاولة بعد {s} ثانية."
+ ],
+ "vault.unavailable": [
+  "The vault is not available on this device.",
+  "Le coffre-fort n'est pas disponible sur cet appareil.",
+  "الخزنة غير متاحة على هذا الجهاز."
+ ],
+ "vault.unlock": [
+  "Unlock",
+  "Déverrouiller",
+  "فتح"
+ ],
+ "vault.unlockHint": [
+  "Enter your PIN to open your documents.",
+  "Entrez votre code PIN pour ouvrir vos documents.",
+  "أدخل رمز PIN لفتح مستنداتك."
+ ],
+ "vault.unlockTitle": [
+  "Vault locked",
+  "Coffre-fort verrouillé",
+  "الخزنة مقفلة"
+ ],
+ "vault.wrongPin": [
+  "Wrong PIN.",
+  "Code PIN incorrect.",
+  "رمز PIN غير صحيح."
+ ],
 }

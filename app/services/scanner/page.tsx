@@ -1,154 +1,240 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { ArrowDown, ArrowUp, Camera, Download, FileDown, Image as ImageIcon, Loader2, RotateCw, Share2, ShieldCheck, Trash2 } from "lucide-react"
 import { Header } from "@/components/header"
 import { BottomNav } from "@/components/bottom-nav"
-import { Card } from "@/components/ui/card"
+import { RequireAuth } from "@/components/require-auth"
+import { VaultGate } from "@/components/vault-gate"
+import { inputCls, Field } from "@/components/syndic/common"
 import { Button } from "@/components/ui/button"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Badge } from "@/components/ui/badge"
-import { Upload, FileText, Camera, CheckCircle, Sparkles, Download, PenTool } from "lucide-react"
+import { Card, CardContent } from "@/components/ui/card"
+import { useI18n } from "@/contexts/i18n-context"
+import { buildPdf } from "@/lib/pdf"
+import { canvasToJpeg, loadImage, renderPage, type ScanMode } from "@/lib/image-tools"
+import type { Vault } from "@/lib/vault/vault"
+
+interface Page {
+  id: number
+  img: HTMLImageElement
+  rotation: number
+  thumb: string
+}
+const MODES: ScanMode[] = ["document", "gray", "original"]
+let nextId = 1
+
+function thumbOf(img: HTMLImageElement, rotation: number, mode: ScanMode) {
+  return renderPage(img, rotation, mode, 240).toDataURL("image/jpeg", 0.7)
+}
+
+function SaveToVault({ vault, makePdf, title }: { vault: Vault; makePdf: () => Promise<Uint8Array>; title: string }) {
+  const { t } = useI18n()
+  const [state, setState] = useState<"idle" | "busy" | "ok" | "err">("idle")
+  return (
+    <div className="space-y-1">
+      <Button
+        className="w-full"
+        disabled={state === "busy"}
+        onClick={async () => {
+          setState("busy")
+          try {
+            const pdf = await makePdf()
+            await vault.add({ title, kind: "other", mime: "application/pdf" }, pdf.slice().buffer as ArrayBuffer)
+            setState("ok")
+          } catch {
+            setState("err")
+          }
+        }}
+      >
+        {state === "busy" ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="me-2 h-4 w-4" />}
+        {t("scan.toVault")}
+      </Button>
+      {state === "ok" && <p className="text-sm text-green-600">{t("scan.savedVault")}</p>}
+      {state === "err" && <p className="text-sm text-destructive">{t("vault.unavailable")}</p>}
+    </div>
+  )
+}
 
 export default function ScannerPage() {
-  const [scannedDoc, setScannedDoc] = useState<any>(null)
+  const { t } = useI18n()
+  const [pages, setPages] = useState<Page[]>([])
+  const [mode, setMode] = useState<ScanMode>("document")
+  const [title, setTitle] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState("")
+  const camRef = useRef<HTMLInputElement>(null)
+  const galRef = useRef<HTMLInputElement>(null)
+  const [showVault, setShowVault] = useState(false)
 
-  const mockScan = () => {
-    setScannedDoc({
-      type: "CIN",
-      data: {
-        cin: "AB123456",
-        firstName: "Ahmed",
-        lastName: "Benali",
-        birthDate: "01/01/1990",
-        birthPlace: "Casablanca",
-        address: "123 Rue Mohammed V, Casablanca",
-        issueDate: "15/03/2020",
-        expiryDate: "15/03/2030",
-      },
+  // Re-render thumbnails when the filter changes.
+  useEffect(() => {
+    setPages((ps) => ps.map((p) => ({ ...p, thumb: thumbOf(p.img, p.rotation, mode) })))
+  }, [mode])
+
+  const add = async (files: FileList | null) => {
+    if (!files || !files.length) return
+    setErr("")
+    setBusy(true)
+    try {
+      const added: Page[] = []
+      for (const f of Array.from(files)) {
+        if (!f.type.startsWith("image/")) throw new Error(t("scan.imagesOnly"))
+        const img = await loadImage(f)
+        added.push({ id: nextId++, img, rotation: 0, thumb: thumbOf(img, 0, mode) })
+      }
+      setPages((ps) => [...ps, ...added].slice(0, 30))
+    } catch (e) {
+      setErr(e instanceof Error && e.message === "IMAGE_READ" ? t("scan.readFail") : e instanceof Error ? e.message : t("scan.readFail"))
+    } finally {
+      setBusy(false)
+      if (camRef.current) camRef.current.value = ""
+      if (galRef.current) galRef.current.value = ""
+    }
+  }
+
+  const update = (id: number, fn: (p: Page) => Page) => setPages((ps) => ps.map((p) => (p.id === id ? fn(p) : p)))
+  const move = (i: number, d: number) =>
+    setPages((ps) => {
+      const j = i + d
+      if (j < 0 || j >= ps.length) return ps
+      const c = ps.slice()
+      ;[c[i], c[j]] = [c[j], c[i]]
+      return c
     })
+
+  const makePdf = async () => {
+    const out = []
+    for (const p of pages) {
+      const c = renderPage(p.img, p.rotation, mode)
+      out.push({ jpeg: await canvasToJpeg(c, 0.85), width: c.width, height: c.height })
+    }
+    return buildPdf(out)
+  }
+  const fileName = () => (title.trim() || t("scan.defaultName")).replace(/[^\p{L}\p{N} ._-]/gu, "") + ".pdf"
+
+  const download = async () => {
+    setBusy(true)
+    try {
+      const pdf = await makePdf()
+      const url = URL.createObjectURL(new Blob([pdf.slice().buffer as ArrayBuffer], { type: "application/pdf" }))
+      const a = document.createElement("a")
+      a.href = url
+      a.download = fileName()
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch {
+      setErr(t("scan.exportFail"))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const share = async () => {
+    try {
+      const pdf = await makePdf()
+      const file = new File([pdf.slice().buffer as ArrayBuffer], fileName(), { type: "application/pdf" })
+      const nav = navigator as any
+      if (nav.canShare && nav.canShare({ files: [file] })) await nav.share({ files: [file], title: fileName() })
+      else await download()
+    } catch (e) {
+      if ((e as Error)?.name !== "AbortError") setErr(t("scan.exportFail"))
+    }
   }
 
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <main className="pb-24 pt-20">
-        <div className="container max-w-2xl mx-auto px-4 py-6">
-          <div className="mb-6">
-            <h1 className="text-2xl font-bold mb-2 flex items-center gap-2">
-              Document Scanner
-              <Sparkles className="h-5 w-5 text-yellow-500" />
-            </h1>
-            <p className="text-muted-foreground text-sm">AI-powered OCR scanning with auto-fill & digital signatures</p>
-          </div>
-
-          <Tabs defaultValue="scan" className="space-y-6">
-            <TabsList className="grid w-full grid-cols-3">
-              <TabsTrigger value="scan">Scan</TabsTrigger>
-              <TabsTrigger value="pdf">Generate PDF</TabsTrigger>
-              <TabsTrigger value="sign">E-Sign</TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="scan" className="space-y-4">
-              <Card className="p-6">
-                <h3 className="font-semibold mb-4">Scan Document</h3>
-                <div className="space-y-4">
-                  <div className="border-2 border-dashed rounded-lg p-8 text-center space-y-4">
-                    <div className="flex justify-center">
-                      <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center">
-                        <Camera className="h-8 w-8 text-primary" />
-                      </div>
-                    </div>
-                    <div>
-                      <p className="font-medium mb-1">Scan with Camera</p>
-                      <p className="text-sm text-muted-foreground">Capture CIN, passport, or any official document</p>
-                    </div>
-                    <Button onClick={mockScan} className="w-full">
-                      <Camera className="h-4 w-4 mr-2" />
-                      Open Camera
-                    </Button>
-                  </div>
-
-                  <div className="relative">
-                    <div className="absolute inset-0 flex items-center">
-                      <span className="w-full border-t" />
-                    </div>
-                    <div className="relative flex justify-center text-xs uppercase">
-                      <span className="bg-background px-2 text-muted-foreground">Or</span>
-                    </div>
-                  </div>
-
-                  <Button variant="outline" className="w-full bg-transparent">
-                    <Upload className="h-4 w-4 mr-2" />
-                    Upload from Device
-                  </Button>
-                </div>
-              </Card>
-
-              {scannedDoc && (
-                <Card className="p-6 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle className="h-5 w-5 text-green-500" />
-                      <span className="font-semibold">Document Scanned</span>
-                    </div>
-                    <Badge>{scannedDoc.type}</Badge>
-                  </div>
-
-                  <div className="space-y-3">
-                    <h4 className="font-medium text-sm">Extracted Information</h4>
-                    <div className="grid gap-2 text-sm">
-                      {Object.entries(scannedDoc.data).map(([key, value]) => (
-                        <div key={key} className="flex justify-between p-2 bg-muted rounded">
-                          <span className="text-muted-foreground capitalize">
-                            {key.replace(/([A-Z])/g, " $1").trim()}:
-                          </span>
-                          <span className="font-medium">{value as string}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <Button className="flex-1">
-                      <FileText className="h-4 w-4 mr-2" />
-                      Auto-Fill Form
-                    </Button>
-                    <Button variant="outline" className="flex-1 bg-transparent">
-                      <Download className="h-4 w-4 mr-2" />
-                      Save Data
-                    </Button>
-                  </div>
-                </Card>
-              )}
-            </TabsContent>
-
-            <TabsContent value="pdf" className="space-y-4">
-              <Card className="p-6">
-                <h3 className="font-semibold mb-4">Generate PDF Document</h3>
-                <p className="text-sm text-muted-foreground mb-4">
-                  Create professional PDF documents with digital stamps
-                </p>
-                <Button className="w-full">
-                  <FileText className="h-4 w-4 mr-2" />
-                  Create New PDF
-                </Button>
-              </Card>
-            </TabsContent>
-
-            <TabsContent value="sign" className="space-y-4">
-              <Card className="p-6">
-                <h3 className="font-semibold mb-4">Electronic Signature</h3>
-                <p className="text-sm text-muted-foreground mb-4">
-                  Sign documents digitally with legally binding e-signatures
-                </p>
-                <Button className="w-full">
-                  <PenTool className="h-4 w-4 mr-2" />
-                  Sign Document
-                </Button>
-              </Card>
-            </TabsContent>
-          </Tabs>
+      <main className="container space-y-4 px-4 pb-24 pt-6">
+        <div>
+          <h1 className="text-2xl font-bold">{t("svc.scanner")}</h1>
+          <p className="text-sm text-muted-foreground">{t("scan.subtitle")}</p>
         </div>
+        <Card>
+          <CardContent className="space-y-3 p-4">
+            <div className="grid grid-cols-2 gap-2">
+              <Button disabled={busy} onClick={() => camRef.current?.click()}>
+                <Camera className="me-2 h-4 w-4" />
+                {t("scan.camera")}
+              </Button>
+              <Button variant="outline" disabled={busy} onClick={() => galRef.current?.click()}>
+                <ImageIcon className="me-2 h-4 w-4" />
+                {t("scan.gallery")}
+              </Button>
+            </div>
+            <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => add(e.target.files)} />
+            <input ref={galRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => add(e.target.files)} />
+            <Field label={t("scan.mode")}>
+              <select className={inputCls} value={mode} onChange={(e) => setMode(e.target.value as ScanMode)}>
+                {MODES.map((m) => (
+                  <option key={m} value={m}>
+                    {t("scan.mode." + m)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {err && <p className="text-sm text-destructive">{err}</p>}
+          </CardContent>
+        </Card>
+
+        {pages.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">{t("scan.empty")}</p>
+        ) : (
+          <>
+            {pages.map((p, i) => (
+              <Card key={p.id}>
+                <CardContent className="flex items-center gap-3 p-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={p.thumb} alt={t("scan.page", { n: i + 1 })} className="h-24 w-20 rounded border object-contain" />
+                  <p className="flex-1 text-sm font-medium">{t("scan.page", { n: i + 1 })}</p>
+                  <div className="flex flex-col gap-1">
+                    <div className="flex gap-1">
+                      <Button size="icon" variant="outline" aria-label={t("scan.rotate")} onClick={() => update(p.id, (x) => ({ ...x, rotation: (x.rotation + 90) % 360, thumb: thumbOf(x.img, (x.rotation + 90) % 360, mode) }))}>
+                        <RotateCw className="h-4 w-4" />
+                      </Button>
+                      <Button size="icon" variant="outline" aria-label={t("common.delete")} onClick={() => setPages((ps) => ps.filter((x) => x.id !== p.id))}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                    <div className="flex gap-1">
+                      <Button size="icon" variant="outline" aria-label={t("scan.up")} disabled={i === 0} onClick={() => move(i, -1)}>
+                        <ArrowUp className="h-4 w-4" />
+                      </Button>
+                      <Button size="icon" variant="outline" aria-label={t("scan.down")} disabled={i === pages.length - 1} onClick={() => move(i, 1)}>
+                        <ArrowDown className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+            <Card>
+              <CardContent className="space-y-3 p-4">
+                <Field label={t("scan.name")}>
+                  <input className={inputCls} value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} />
+                </Field>
+                <Button className="w-full" disabled={busy} onClick={download}>
+                  {busy ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : <FileDown className="me-2 h-4 w-4" />}
+                  {t("scan.pdf", { n: pages.length })}
+                </Button>
+                <Button className="w-full" variant="outline" disabled={busy} onClick={share}>
+                  <Share2 className="me-2 h-4 w-4" />
+                  {t("scan.share")}
+                </Button>
+                <Button className="w-full" variant="outline" onClick={() => setShowVault((v) => !v)}>
+                  <Download className="me-2 h-4 w-4" />
+                  {t("scan.toVault")}
+                </Button>
+                {showVault && (
+                  <RequireAuth>
+                    <VaultGate>{(vault) => <SaveToVault vault={vault} makePdf={makePdf} title={title.trim() || t("scan.defaultName")} />}</VaultGate>
+                  </RequireAuth>
+                )}
+                <p className="text-xs text-muted-foreground">{t("scan.privacy")}</p>
+              </CardContent>
+            </Card>
+          </>
+        )}
       </main>
       <BottomNav />
     </div>

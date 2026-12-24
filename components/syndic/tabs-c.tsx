@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { useI18n } from "@/contexts/i18n-context"
+import { useConfirm } from "@/components/confirm-dialog"
 import { api, openFile } from "@/lib/api-client"
 import { DOC_KINDS, EXPENSE_CATS, Empty, ErrorNote, Field, FilePicker, Loading, StatusBadge, inputCls, useBusy, useLoad, type Row, type TabProps } from "./common"
 
@@ -27,6 +28,7 @@ function FileLink({ id, name }: { id: string; name: string }) {
 
 export function ExpensesTab({ rid, role, currency }: TabProps) {
   const { t, money, date } = useI18n()
+  const ask = useConfirm()
   const mgr = role === "manager"
   const ex = useLoad(() => api<{ expenses: Row[] }>(`/api/syndic/residences/${rid}/expenses`), [rid])
   const { busy, err, run } = useBusy()
@@ -39,7 +41,7 @@ export function ExpensesTab({ rid, role, currency }: TabProps) {
       () => api(`/api/syndic/residences/${rid}/expenses`, { method: "POST", body: { ...f, supplier: f.supplier || undefined, file_id: file?.id } }),
       () => { setF({ ...f, label: "", amount: "", supplier: "" }); setFile(null); ex.reload() },
     )
-  const del = (id: string) => confirm(t("common.confirmDelete")) && run(() => api(`/api/syndic/residences/${rid}/expenses/${id}`, { method: "DELETE" }), ex.reload)
+  const del = (id: string) => ask({ message: t("common.confirmDelete"), danger: true }).then((ok) => ok && run(() => api(`/api/syndic/residences/${rid}/expenses/${id}`, { method: "DELETE" }), ex.reload))
   return (
     <div className="space-y-4">
       {mgr && (
@@ -86,6 +88,7 @@ export function ExpensesTab({ rid, role, currency }: TabProps) {
 
 export function DocumentsTab({ rid, role }: TabProps) {
   const { t, date } = useI18n()
+  const ask = useConfirm()
   const mgr = role === "manager"
   const docs = useLoad(() => api<{ documents: Row[] }>(`/api/syndic/residences/${rid}/documents`), [rid])
   const { busy, err, run } = useBusy()
@@ -98,7 +101,7 @@ export function DocumentsTab({ rid, role }: TabProps) {
       () => api(`/api/syndic/residences/${rid}/documents`, { method: "POST", body: { kind, title, file_id: file?.id } }),
       () => { setTitle(""); setFile(null); setPickerKey(pickerKey + 1); docs.reload() },
     )
-  const del = (id: string) => confirm(t("common.confirmDelete")) && run(() => api(`/api/syndic/residences/${rid}/documents/${id}`, { method: "DELETE" }), docs.reload)
+  const del = (id: string) => ask({ message: t("common.confirmDelete"), danger: true }).then((ok) => ok && run(() => api(`/api/syndic/residences/${rid}/documents/${id}`, { method: "DELETE" }), docs.reload))
   return (
     <div className="space-y-4">
       {mgr && (
@@ -203,6 +206,7 @@ export function IncidentsTab({ rid, role }: TabProps) {
 
 export function NewsTab({ rid, role }: TabProps) {
   const { t, date } = useI18n()
+  const ask = useConfirm()
   const mgr = role === "manager"
   const news = useLoad(() => api<{ announcements: Row[] }>(`/api/syndic/residences/${rid}/announcements`), [rid])
   const meet = useLoad(() => api<{ meetings: Row[] }>(`/api/syndic/residences/${rid}/meetings`), [rid])
@@ -212,8 +216,8 @@ export function NewsTab({ rid, role }: TabProps) {
   const [mt, setMt] = useState({ title: "", held_at: "", location: "", agenda: "" })
   const post = () => a.run(() => api(`/api/syndic/residences/${rid}/announcements`, { method: "POST", body: an }), () => { setAn({ title: "", body: "" }); news.reload() })
   const schedule = () => m.run(() => api(`/api/syndic/residences/${rid}/meetings`, { method: "POST", body: { ...mt, location: mt.location || undefined, agenda: mt.agenda || undefined } }), () => { setMt({ title: "", held_at: "", location: "", agenda: "" }); meet.reload() })
-  const delA = (id: string) => confirm(t("common.confirmDelete")) && a.run(() => api(`/api/syndic/residences/${rid}/announcements/${id}`, { method: "DELETE" }), news.reload)
-  const delM = (id: string) => confirm(t("common.confirmDelete")) && m.run(() => api(`/api/syndic/residences/${rid}/meetings/${id}`, { method: "DELETE" }), meet.reload)
+  const delA = (id: string) => ask({ message: t("common.confirmDelete"), danger: true }).then((ok) => ok && a.run(() => api(`/api/syndic/residences/${rid}/announcements/${id}`, { method: "DELETE" }), news.reload))
+  const delM = (id: string) => ask({ message: t("common.confirmDelete"), danger: true }).then((ok) => ok && m.run(() => api(`/api/syndic/residences/${rid}/meetings/${id}`, { method: "DELETE" }), meet.reload))
   return (
     <div className="space-y-6">
       <section className="space-y-3">

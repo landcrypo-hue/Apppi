@@ -61,3 +61,19 @@ export function buildPdf(pages: PdfPage[]): Uint8Array {
   }
   return out
 }
+
+// Reads back the page images of a PDF produced by buildPdf (our own simple layout). Other PDFs return [].
+export function extractJpegs(pdf: Uint8Array): Uint8Array[] {
+  let text = ""
+  const CH = 1 << 15
+  for (let i = 0; i < pdf.length; i += CH) text += String.fromCharCode.apply(null, Array.from(pdf.subarray(i, i + CH)))
+  const out: Uint8Array[] = []
+  const re = /\/Subtype \/Image[^>]*?\/Filter \/DCTDecode \/Length (\d+) >>\nstream\n/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text))) {
+    const start = m.index + m[0].length
+    const slice = pdf.slice(start, start + Number(m[1]))
+    if (slice.length > 4 && slice[0] === 0xff && slice[1] === 0xd8) out.push(slice)
+  }
+  return out
+}

@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Camera, Download, FileText, Loader2, Lock, Trash2, Upload } from "lucide-react"
+import { Camera, Eye, FileText, Loader2, Lock, Trash2, Upload } from "lucide-react"
 import { Header } from "@/components/header"
 import { BottomNav } from "@/components/bottom-nav"
 import { RequireAuth } from "@/components/require-auth"
@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { useI18n } from "@/contexts/i18n-context"
+import { useConfirm } from "@/components/confirm-dialog"
+import { DocViewer } from "@/components/doc-viewer"
 import { compressImage } from "@/lib/api-client"
 import { DOC_KINDS, type DocItem, type DocKind, type Vault } from "@/lib/vault/vault"
 
@@ -33,6 +35,8 @@ function Docs({ vault }: { vault: Vault }) {
   const [busy, setBusy] = useState(false)
   const [kind, setKind] = useState<DocKind>("id")
   const [title, setTitle] = useState("")
+  const ask = useConfirm()
+  const [viewing, setViewing] = useState<{ d: DocItem; bytes: Uint8Array } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const camRef = useRef<HTMLInputElement>(null)
 
@@ -77,21 +81,13 @@ function Docs({ vault }: { vault: Vault }) {
 
   const view = async (d: DocItem) => {
     try {
-      const buf = await vault.read(d.id)
-      const url = URL.createObjectURL(new Blob([buf], { type: d.mime }))
-      const a = document.createElement("a")
-      a.href = url
-      a.download = d.title + (d.mime === "application/pdf" ? ".pdf" : ".jpg")
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      setViewing({ d, bytes: new Uint8Array(await vault.read(d.id)) })
     } catch {
       setErr(t("vault.unavailable"))
     }
   }
   const del = async (d: DocItem) => {
-    if (!confirm(t("common.confirmDelete"))) return
+    if (!(await ask({ title: t("vault.deleteTitle"), message: t("vault.deleteMsg", { name: d.title }), danger: true, confirmLabel: t("common.delete") }))) return
     await vault.remove(d.id)
     await load()
   }
@@ -143,8 +139,8 @@ function Docs({ vault }: { vault: Vault }) {
                   {t("vault.kind." + d.kind)} · {date(d.createdAt)} · {Math.max(1, Math.round(d.size / 1024))} KB
                 </p>
               </div>
-              <Button size="icon" variant="outline" aria-label={t("vault.download")} onClick={() => view(d)}>
-                <Download className="h-4 w-4" />
+              <Button size="icon" variant="outline" aria-label={t("vault.view")} onClick={() => view(d)}>
+                <Eye className="h-4 w-4" />
               </Button>
               <Button size="icon" variant="outline" aria-label={t("common.delete")} onClick={() => del(d)}>
                 <Trash2 className="h-4 w-4" />
@@ -153,6 +149,7 @@ function Docs({ vault }: { vault: Vault }) {
           </Card>
         ))
       )}
+      {viewing && <DocViewer title={viewing.d.title} mime={viewing.d.mime} bytes={viewing.bytes} onClose={() => setViewing(null)} />}
     </div>
   )
 }

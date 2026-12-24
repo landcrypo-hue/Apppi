@@ -1420,4 +1420,109 @@ export const DICT: Record<string, [string, string, string]> = {
   "Code PIN incorrect.",
   "رمز PIN غير صحيح."
  ],
+ "dialog.title": [
+  "Confirmation",
+  "Confirmation",
+  "تأكيد"
+ ],
+ "dialog.deleteTitle": [
+  "Delete?",
+  "Supprimer ?",
+  "حذف؟"
+ ],
+ "dialog.yes": [
+  "Confirm",
+  "Confirmer",
+  "تأكيد"
+ ],
+ "vault.deleteTitle": [
+  "Delete this document?",
+  "Supprimer ce document ?",
+  "حذف هذا المستند؟"
+ ],
+ "vault.deleteMsg": [
+  "\"{name}\" will be permanently erased from this phone. This cannot be undone.",
+  "« {name} » sera effacé définitivement de ce téléphone. Cette action est irréversible.",
+  "سيتم حذف «{name}» نهائيًا من هذا الهاتف. لا يمكن التراجع عن هذا الإجراء."
+ ],
+ "vault.view": [
+  "View",
+  "Consulter",
+  "عرض"
+ ],
+ "doc.close": [
+  "Close",
+  "Fermer",
+  "إغلاق"
+ ],
+ "doc.share": [
+  "Share / Save",
+  "Partager / Enregistrer",
+  "مشاركة / حفظ"
+ ],
+ "doc.open": [
+  "Open",
+  "Ouvrir",
+  "فتح"
+ ],
+ "doc.noPreview": [
+  "No preview available for this file. Use Share / Save or Open.",
+  "Aperçu indisponible pour ce fichier. Utilisez Partager / Enregistrer ou Ouvrir.",
+  "لا توجد معاينة لهذا الملف. استخدم مشاركة / حفظ أو فتح."
+ ],
+ "doc.downloadStarted": [
+  "Download started. If nothing happens, use Share or Open.",
+  "Téléchargement lancé. Si rien ne se passe, utilisez Partager ou Ouvrir.",
+  "بدأ التنزيل. إذا لم يحدث شيء فاستخدم المشاركة أو الفتح."
+ ],
+ "doc.shared": [
+  "Shared.",
+  "Partagé.",
+  "تمت المشاركة."
+ ],
+ "scan.crop": [
+  "Crop",
+  "Recadrer",
+  "اقتصاص"
+ ],
+ "scan.cropTitle": [
+  "Adjust the document edges",
+  "Ajustez les bords du document",
+  "اضبط حواف المستند"
+ ],
+ "scan.cropHint": [
+  "Drag the 4 blue dots onto the corners of the document.",
+  "Faites glisser les 4 points bleus sur les coins du document.",
+  "اسحب النقاط الزرق الأربع إلى زوايا المستند."
+ ],
+ "scan.cropAuto": [
+  "Auto-detect",
+  "Détection auto",
+  "كشف تلقائي"
+ ],
+ "scan.cropFull": [
+  "Full photo",
+  "Photo entière",
+  "الصورة كاملة"
+ ],
+ "scan.cropApply": [
+  "Apply",
+  "Appliquer",
+  "تطبيق"
+ ],
+ "scan.autoCropped": [
+  "Document detected and straightened",
+  "Document détecté et redressé",
+  "تم كشف المستند وتقويمه"
+ ],
+ "scan.noEdges": [
+  "Edges not found: use Crop to adjust",
+  "Bords non trouvés : utilisez Recadrer",
+  "لم يتم العثور على الحواف: استخدم اقتصاص"
+ ],
+ "scan.create": [
+  "Create PDF ({n} pages)",
+  "Créer le PDF ({n} pages)",
+  "إنشاء PDF ({n} صفحات)"
+ ],
 }

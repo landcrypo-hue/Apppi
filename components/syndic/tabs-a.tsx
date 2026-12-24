@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { useI18n } from "@/contexts/i18n-context"
+import { useConfirm } from "@/components/confirm-dialog"
 import { api } from "@/lib/api-client"
 import { Empty, ErrorNote, Field, Loading, UNIT_KINDS, inputCls, num, useBusy, useLoad, type Row, type TabProps } from "./common"
 
@@ -59,6 +60,7 @@ export function OverviewTab({ rid, role, currency }: TabProps) {
 
 export function UnitsTab({ rid, role }: TabProps) {
   const { t } = useI18n()
+  const ask = useConfirm()
   const mgr = role === "manager"
   const units = useLoad(() => api<{ units: Row[] }>(`/api/syndic/residences/${rid}/units`), [rid])
   const members = useLoad(() => (mgr ? api<{ members: Row[] }>(`/api/syndic/residences/${rid}/members`) : Promise.resolve({ members: [] as Row[] })), [rid, mgr])
@@ -73,7 +75,7 @@ export function UnitsTab({ rid, role }: TabProps) {
     )
   const setOwner = (uid: string, owner: string) =>
     run(() => api(`/api/syndic/residences/${rid}/units/${uid}`, { method: "PATCH", body: { owner_member_id: owner || null } }), units.reload)
-  const del = (uid: string) => confirm(t("common.confirmDelete")) && run(() => api(`/api/syndic/residences/${rid}/units/${uid}`, { method: "DELETE" }), units.reload)
+  const del = (uid: string) => ask({ message: t("common.confirmDelete"), danger: true }).then((ok) => ok && run(() => api(`/api/syndic/residences/${rid}/units/${uid}`, { method: "DELETE" }), units.reload))
 
   const list = units.data?.units ?? []
   const total = list.reduce((a, u) => a + Number(u.tantiemes), 0)
@@ -137,6 +139,7 @@ export function UnitsTab({ rid, role }: TabProps) {
 
 export function MembersTab({ rid, role }: TabProps) {
   const { t } = useI18n()
+  const ask = useConfirm()
   const mgr = role === "manager"
   const members = useLoad(() => api<{ members: Row[] }>(`/api/syndic/residences/${rid}/members`), [rid])
   const { busy, err, run } = useBusy()
@@ -147,7 +150,7 @@ export function MembersTab({ rid, role }: TabProps) {
       () => api(`/api/syndic/residences/${rid}/members`, { method: "POST", body: { ...f, pi_username: f.pi_username || undefined, phone: f.phone || undefined, email: f.email || undefined } }),
       () => { setF({ full_name: "", pi_username: "", phone: "", email: "", role: "owner" }); members.reload() },
     )
-  const del = (id: string) => confirm(t("common.confirmDelete")) && run(() => api(`/api/syndic/residences/${rid}/members/${id}`, { method: "DELETE" }), members.reload)
+  const del = (id: string) => ask({ message: t("common.confirmDelete"), danger: true }).then((ok) => ok && run(() => api(`/api/syndic/residences/${rid}/members/${id}`, { method: "DELETE" }), members.reload))
 
   return (
     <div className="space-y-4">

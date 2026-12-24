@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { useI18n } from "@/contexts/i18n-context"
+import { useConfirm } from "@/components/confirm-dialog"
 import { api } from "@/lib/api-client"
 import { BASES, EXPENSE_CATS, Empty, ErrorNote, Field, Loading, METHODS, StatusBadge, inputCls, useBusy, useLoad, type Row, type TabProps } from "./common"
 
@@ -14,6 +15,7 @@ const toNum = (s: string) => Number(String(s).replace(",", ".")) || 0
 
 export function ChargesTab({ rid, currency }: TabProps) {
   const { t, money, date } = useI18n()
+  const ask = useConfirm()
   const calls = useLoad(() => api<{ calls: Row[] }>(`/api/syndic/residences/${rid}/calls`), [rid])
   const { busy, err, run } = useBusy()
   const [title, setTitle] = useState("")
@@ -35,7 +37,7 @@ export function ChargesTab({ rid, currency }: TabProps) {
       () => api(`/api/syndic/residences/${rid}/calls`, { method: "POST", body: { title, period_label: period || undefined, due_date: due, lines: lines.map((l) => ({ ...l, label: l.label || t("cat." + l.category) })) } }),
       () => { setTitle(""); setPeriod(""); setLines([{ category: "water", label: "", amount: "", basis: "tantiemes" }]); setShow(false); calls.reload() },
     )
-  const cancel = (id: string) => confirm(t("syn.confirmCancelCall")) && run(() => api(`/api/syndic/residences/${rid}/calls/${id}/cancel`, { method: "POST" }), calls.reload)
+  const cancel = (id: string) => ask({ message: t("syn.confirmCancelCall"), danger: true }).then((ok) => ok && run(() => api(`/api/syndic/residences/${rid}/calls/${id}/cancel`, { method: "POST" }), calls.reload))
 
   return (
     <div className="space-y-4">
@@ -101,6 +103,7 @@ export function ChargesTab({ rid, currency }: TabProps) {
 
 function InvoiceDetail({ rid, id, mgr, currency, onChanged }: { rid: string; id: string; mgr: boolean; currency: string; onChanged: () => void }) {
   const { t, money, date } = useI18n()
+  const ask = useConfirm()
   const d = useLoad(() => api<Row>(`/api/syndic/residences/${rid}/invoices/${id}`), [rid, id])
   const { busy, err, run } = useBusy()
   const [amount, setAmount] = useState("")
@@ -113,7 +116,7 @@ function InvoiceDetail({ rid, id, mgr, currency, onChanged }: { rid: string; id:
   const remaining = inv.amount - inv.paid
   const refresh = () => { d.reload(); onChanged() }
   const pay = () => run(() => api(`/api/syndic/residences/${rid}/invoices/${id}/payments`, { method: "POST", body: { amount: amount || remaining / 100, method, reference: ref || undefined, paid_at: paidAt } }), () => { setAmount(""); setRef(""); refresh() })
-  const voidPay = (pid: string) => confirm(t("syn.confirmVoid")) && run(() => api(`/api/syndic/residences/${rid}/payments/${pid}`, { method: "DELETE" }), refresh)
+  const voidPay = (pid: string) => ask({ message: t("syn.confirmVoid"), danger: true }).then((ok) => ok && run(() => api(`/api/syndic/residences/${rid}/payments/${pid}`, { method: "DELETE" }), refresh))
   const copyReceipt = (p: Row) => {
     const text = [`${t("syn.receipt")} ${p.receipt_number}`, `${t("syn.invoice")}: ${inv.number}`, `${t("syn.unit")}: ${inv.unit_number}`, `${t("syn.amount")}: ${money(p.amount, currency)}`, `${t("syn.method")}: ${t("pay." + p.method)}`, `${t("common.date")}: ${date(p.paid_at)}`].join("\n")
     navigator.clipboard?.writeText(text).catch(() => {})

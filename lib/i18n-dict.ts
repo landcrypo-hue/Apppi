@@ -2076,4 +2076,356 @@ export const DICT: Record<string, [string, string, string]> = {
   "تُدار واجبات السانديك في خدمة السانديك."
  ],
  "pay.txid": ["Tx {id}","Tx {id}","معاملة {id}"],
+ "scan.cropNoAuto": ["No document found in this photo. Place the 4 points by hand.","Aucun document trouvé dans cette photo. Placez les 4 points à la main.","لم يُعثر على مستند في هذه الصورة. ضع النقاط الأربع يدويًا."],
+ "svc.nearby": [
+  "Places accepting Pi",
+  "Lieux acceptant Pi",
+  "أماكن تقبل Pi"
+ ],
+ "svc.nearby.desc": [
+  "Find nearby shops and services that accept Pi",
+  "Trouvez les commerces et services proches qui acceptent Pi",
+  "اعثر على المتاجر والخدمات القريبة التي تقبل Pi"
+ ],
+ "near.subtitle": [
+  "Shops and services near you that accept Pi as payment.",
+  "Commerces et services près de vous qui acceptent Pi comme paiement.",
+  "متاجر وخدمات قريبة منك تقبل Pi كوسيلة أداء."
+ ],
+ "near.disclaimer": [
+  "This directory is built by the community. Places are reviewed before they appear, but not guaranteed: confirm with the merchant that Pi is accepted. Eservices is independent and not affiliated with the Pi Network.",
+  "Cet annuaire est alimenté par la communauté. Les lieux sont vérifiés avant publication, sans garantie : confirmez auprès du commerçant que Pi est accepté. Eservices est indépendante et n'est pas affiliée à Pi Network.",
+  "هذا الدليل تبنيه المجتمع. تتم مراجعة الأماكن قبل ظهورها دون ضمان: تأكد من التاجر أنه يقبل Pi. Eservices مستقلة وغير تابعة لشبكة Pi."
+ ],
+ "near.find": [
+  "Find near me",
+  "Autour de moi",
+  "بالقرب مني"
+ ],
+ "near.refresh": [
+  "Refresh position",
+  "Actualiser ma position",
+  "تحديث موقعي"
+ ],
+ "near.start": [
+  "Tap \"Find near me\" to see places around you. Your position is only used to search and is not stored.",
+  "Touchez « Autour de moi » pour voir les lieux proches. Votre position sert uniquement à la recherche et n'est pas enregistrée.",
+  "اضغط «بالقرب مني» لرؤية الأماكن حولك. يُستعمل موقعك للبحث فقط ولا يُخزَّن."
+ ],
+ "near.noGeo": [
+  "Location is not available on this device.",
+  "La localisation n'est pas disponible sur cet appareil.",
+  "تحديد الموقع غير متاح على هذا الجهاز."
+ ],
+ "near.denied": [
+  "Location access was refused. Allow it in your phone or browser settings, then try again.",
+  "L'accès à la localisation a été refusé. Autorisez-le dans les réglages du téléphone ou du navigateur, puis réessayez.",
+  "تم رفض الوصول إلى الموقع. اسمح به في إعدادات الهاتف أو المتصفح ثم أعد المحاولة."
+ ],
+ "near.noFix": [
+  "Could not get your position. Check that GPS is on and try again.",
+  "Position introuvable. Vérifiez que le GPS est activé et réessayez.",
+  "تعذر تحديد موقعك. تأكد من تشغيل GPS وأعد المحاولة."
+ ],
+ "near.radius": [
+  "Distance",
+  "Distance",
+  "المسافة"
+ ],
+ "near.within": [
+  "Within {n} km",
+  "Dans {n} km",
+  "في حدود {n} كم"
+ ],
+ "near.allCats": [
+  "All categories",
+  "Toutes catégories",
+  "كل الفئات"
+ ],
+ "near.km": [
+  "{n} km",
+  "{n} km",
+  "{n} كم"
+ ],
+ "near.none": [
+  "No place found here yet. Add the first one.",
+  "Aucun lieu trouvé ici pour le moment. Ajoutez le premier.",
+  "لم يُعثر على أي مكان هنا بعد. أضف الأول."
+ ],
+ "near.route": [
+  "Directions",
+  "Itinéraire",
+  "الاتجاهات"
+ ],
+ "near.confirm": [
+  "It works",
+  "Ça marche",
+  "يعمل"
+ ],
+ "near.report": [
+  "Report",
+  "Signaler",
+  "إبلاغ"
+ ],
+ "near.add": [
+  "Add a place",
+  "Ajouter un lieu",
+  "إضافة مكان"
+ ],
+ "near.addHint": [
+  "Only add a place that really accepts Pi. Stand at the place and use your position.",
+  "N'ajoutez qu'un lieu qui accepte vraiment Pi. Placez-vous sur le lieu et utilisez votre position.",
+  "أضف فقط مكانًا يقبل Pi فعلًا. كن في المكان واستعمل موقعك."
+ ],
+ "near.name": [
+  "Name of the place",
+  "Nom du lieu",
+  "اسم المكان"
+ ],
+ "near.category": [
+  "Category",
+  "Catégorie",
+  "الفئة"
+ ],
+ "near.address": [
+  "Address (optional)",
+  "Adresse (facultatif)",
+  "العنوان (اختياري)"
+ ],
+ "near.city": [
+  "City (optional)",
+  "Ville (facultatif)",
+  "المدينة (اختياري)"
+ ],
+ "near.phone": [
+  "Phone (optional)",
+  "Téléphone (facultatif)",
+  "الهاتف (اختياري)"
+ ],
+ "near.notes": [
+  "Note (optional)",
+  "Note (facultatif)",
+  "ملاحظة (اختياري)"
+ ],
+ "near.notesEx": [
+  "e.g. Pi accepted at the counter",
+  "ex. Pi accepté en caisse",
+  "مثال: يُقبل Pi عند الصندوق"
+ ],
+ "near.position": [
+  "Position of the place",
+  "Position du lieu",
+  "موقع المكان"
+ ],
+ "near.positionHint": [
+  "Not set yet",
+  "Pas encore définie",
+  "لم يُحدد بعد"
+ ],
+ "near.useMine": [
+  "Use my current position",
+  "Utiliser ma position actuelle",
+  "استعمال موقعي الحالي"
+ ],
+ "near.ack": [
+  "I confirm that this place accepts Pi and that I may share this information.",
+  "Je confirme que ce lieu accepte Pi et que je peux partager ces informations.",
+  "أؤكد أن هذا المكان يقبل Pi وأنه يمكنني مشاركة هذه المعلومات."
+ ],
+ "near.submit": [
+  "Submit",
+  "Envoyer",
+  "إرسال"
+ ],
+ "near.submitted": [
+  "Thank you! Your place will appear once reviewed.",
+  "Merci ! Votre lieu apparaîtra après vérification.",
+  "شكرًا! سيظهر مكانك بعد المراجعة."
+ ],
+ "near.published": [
+  "Your place is published.",
+  "Votre lieu est publié.",
+  "تم نشر مكانك."
+ ],
+ "near.review": [
+  "Places to review",
+  "Lieux à vérifier",
+  "أماكن للمراجعة"
+ ],
+ "near.approve": [
+  "Approve",
+  "Valider",
+  "قبول"
+ ],
+ "near.reject": [
+  "Reject",
+  "Refuser",
+  "رفض"
+ ],
+ "near.rejectTitle": [
+  "Reject this place?",
+  "Refuser ce lieu ?",
+  "رفض هذا المكان؟"
+ ],
+ "near.rejectMsg": [
+  "\"{name}\" will not be published.",
+  "« {name} » ne sera pas publié.",
+  "لن يتم نشر «{name}»."
+ ],
+ "near.reports": [
+  "{n} reports",
+  "{n} signalements",
+  "{n} إبلاغات"
+ ],
+ "near.mine": [
+  "My places",
+  "Mes lieux",
+  "أماكني"
+ ],
+ "near.deleteMsg": [
+  "\"{name}\" will be removed from the directory.",
+  "« {name} » sera retiré de l'annuaire.",
+  "سيتم حذف «{name}» من الدليل."
+ ],
+ "near.status.approved": [
+  "Published",
+  "Publié",
+  "منشور"
+ ],
+ "near.status.pending": [
+  "In review",
+  "En vérification",
+  "قيد المراجعة"
+ ],
+ "near.status.rejected": [
+  "Not approved",
+  "Refusé",
+  "غير مقبول"
+ ],
+ "near.cat.food": [
+  "Food & drinks",
+  "Restauration",
+  "مطاعم ومشروبات"
+ ],
+ "near.cat.grocery": [
+  "Grocery",
+  "Alimentation",
+  "بقالة"
+ ],
+ "near.cat.shopping": [
+  "Shopping",
+  "Boutiques",
+  "تسوق"
+ ],
+ "near.cat.health": [
+  "Health",
+  "Santé",
+  "صحة"
+ ],
+ "near.cat.transport": [
+  "Transport",
+  "Transport",
+  "نقل"
+ ],
+ "near.cat.services": [
+  "Services",
+  "Services",
+  "خدمات"
+ ],
+ "near.cat.hospitality": [
+  "Hotels & stays",
+  "Hôtels et séjours",
+  "فنادق وإقامة"
+ ],
+ "near.cat.education": [
+  "Education",
+  "Éducation",
+  "تعليم"
+ ],
+ "near.cat.other": [
+  "Other",
+  "Autre",
+  "أخرى"
+ ],
+ "svc.rentals": ["Rentals", "Locations", "الإيجارات"],
+ "svc.rentals.desc": ["Manage your rented properties, rents and receipts", "Gérez vos biens loués, loyers et quittances", "أدر عقاراتك المؤجرة والإيجارات والإيصالات"],
+ "rent.title": ["Rental management", "Gestion locative", "إدارة الإيجارات"],
+ "rent.subtitle": ["Your properties, tenants, rents due and receipts.", "Vos biens, locataires, loyers dus et quittances.", "عقاراتك ومستأجروك والإيجارات المستحقة وإيصالاتك."],
+ "rent.thisMonth": ["This month", "Ce mois-ci", "هذا الشهر"],
+ "rent.expected": ["Expected", "Attendu", "المتوقع"],
+ "rent.collected": ["Collected", "Encaissé", "المحصّل"],
+ "rent.late": ["Overdue", "En retard", "متأخر"],
+ "rent.addProperty": ["Add a property", "Ajouter un bien", "إضافة عقار"],
+ "rent.noProps": ["No property yet. Add your first rented property.", "Aucun bien pour l'instant. Ajoutez votre premier bien loué.", "لا يوجد عقار بعد. أضف أول عقار مؤجر."],
+ "rent.propName": ["Name (ex: Apt 3B Gueliz)", "Nom (ex : Appt 3B Guéliz)", "الاسم (مثال: شقة 3B)"],
+ "rent.kind": ["Type", "Type", "النوع"],
+ "rent.kind.apartment": ["Apartment", "Appartement", "شقة"],
+ "rent.kind.house": ["House", "Maison", "منزل"],
+ "rent.kind.shop": ["Shop", "Local commercial", "محل تجاري"],
+ "rent.kind.office": ["Office", "Bureau", "مكتب"],
+ "rent.kind.land": ["Land", "Terrain", "أرض"],
+ "rent.kind.parking": ["Parking", "Parking", "موقف سيارات"],
+ "rent.kind.other": ["Other", "Autre", "أخرى"],
+ "rent.address": ["Address", "Adresse", "العنوان"],
+ "rent.city": ["City", "Ville", "المدينة"],
+ "rent.leases": ["Leases", "Baux", "عقود الإيجار"],
+ "rent.addLease": ["New lease", "Nouveau bail", "عقد جديد"],
+ "rent.noLeases": ["No lease for this property.", "Aucun bail pour ce bien.", "لا يوجد عقد لهذا العقار."],
+ "rent.tenant": ["Tenant name", "Nom du locataire", "اسم المستأجر"],
+ "rent.phone": ["Phone", "Téléphone", "الهاتف"],
+ "rent.email": ["Email", "E-mail", "البريد الإلكتروني"],
+ "rent.rent": ["Monthly rent", "Loyer mensuel", "الإيجار الشهري"],
+ "rent.charges": ["Monthly charges", "Charges mensuelles", "الأعباء الشهرية"],
+ "rent.deposit": ["Deposit", "Dépôt de garantie", "مبلغ الضمان"],
+ "rent.currency": ["Currency", "Devise", "العملة"],
+ "rent.dueDay": ["Due day of month (1-28)", "Jour d'échéance du mois (1-28)", "يوم الاستحقاق (1-28)"],
+ "rent.start": ["Start date", "Date de début", "تاريخ البداية"],
+ "rent.end": ["End date (optional)", "Date de fin (facultatif)", "تاريخ النهاية (اختياري)"],
+ "rent.notes": ["Notes", "Notes", "ملاحظات"],
+ "rent.active": ["Active", "En cours", "ساري"],
+ "rent.ended": ["Ended", "Terminé", "منتهٍ"],
+ "rent.endLease": ["End lease", "Terminer le bail", "إنهاء العقد"],
+ "rent.endLeaseMsg": ["End this lease? Rents will no longer be expected. Recorded payments are kept.", "Terminer ce bail ? Les loyers ne seront plus attendus. Les paiements enregistrés sont conservés.", "إنهاء هذا العقد؟ لن تُنتظر الإيجارات بعد الآن. تبقى المدفوعات المسجلة."],
+ "rent.deleteLease": ["Delete lease", "Supprimer le bail", "حذف العقد"],
+ "rent.deleteProp": ["Delete property", "Supprimer le bien", "حذف العقار"],
+ "rent.deleteMsg": ["Delete permanently? This cannot be undone.", "Supprimer définitivement ? Cette action est irréversible.", "حذف نهائي؟ لا يمكن التراجع."],
+ "rent.schedule": ["Monthly schedule", "Échéancier mensuel", "الجدول الشهري"],
+ "rent.due": ["Due", "Dû", "المستحق"],
+ "rent.paid": ["Paid", "Payé", "المدفوع"],
+ "rent.st.paid": ["Paid", "Payé", "مدفوع"],
+ "rent.st.partial": ["Partial", "Partiel", "جزئي"],
+ "rent.st.overdue": ["Overdue", "En retard", "متأخر"],
+ "rent.st.upcoming": ["Upcoming", "À venir", "قادم"],
+ "rent.recordPayment": ["Record a payment", "Enregistrer un paiement", "تسجيل دفعة"],
+ "rent.amount": ["Amount", "Montant", "المبلغ"],
+ "rent.method": ["Method", "Mode", "الطريقة"],
+ "rent.cheque": ["Cheque", "Chèque", "شيك"],
+ "rent.paidOn": ["Paid on", "Payé le", "تاريخ الدفع"],
+ "rent.note": ["Note (optional)", "Note (facultatif)", "ملاحظة (اختياري)"],
+ "rent.receipt": ["Receipt", "Quittance", "إيصال"],
+ "rent.makeReceipt": ["Issue receipt", "Émettre la quittance", "إصدار الإيصال"],
+ "rent.viewReceipt": ["View receipt", "Voir la quittance", "عرض الإيصال"],
+ "rent.freeLeft": ["{n} free receipt(s) left, then {price} Pi per receipt.", "{n} quittance(s) gratuite(s) restante(s), puis {price} Pi par quittance.", "{n} إيصال(ات) مجاني(ة) متبقية، ثم {price} Pi لكل إيصال."],
+ "rent.payTitle": ["Receipt payment", "Paiement de la quittance", "دفع ثمن الإيصال"],
+ "rent.payMsg": ["Your free receipts are used up. Issuing this receipt costs {price} Pi. Continue?", "Vos quittances gratuites sont épuisées. L'émission de cette quittance coûte {price} Pi. Continuer ?", "انتهت إيصالاتك المجانية. إصدار هذا الإيصال يكلّف {price} Pi. المتابعة؟"],
+ "rent.payGo": ["Pay {price} Pi", "Payer {price} Pi", "ادفع {price} Pi"],
+ "rent.payCancelled": ["Payment cancelled. No receipt was issued.", "Paiement annulé. Aucune quittance émise.", "أُلغي الدفع. لم يُصدر أي إيصال."],
+ "rent.deletePay": ["Delete this payment", "Supprimer ce paiement", "حذف هذه الدفعة"],
+ "rent.overdueMonths": ["{n} month(s) overdue: {amount}", "{n} mois en retard : {amount}", "{n} شهر متأخر: {amount}"],
+ "rent.remind": ["Copy reminder", "Copier le rappel", "نسخ التذكير"],
+ "rent.remindText": ["Hello {name}, a reminder that the rent for {period} ({amount}) is due. Thank you.", "Bonjour {name}, petit rappel : le loyer de {period} ({amount}) est à régler. Merci.", "مرحبًا {name}، تذكير بأن إيجار {period} ({amount}) مستحق. شكرًا."],
+ "rent.copied": ["Reminder copied.", "Rappel copié.", "تم نسخ التذكير."],
+ "rent.r.title": ["Rent receipt", "Quittance de loyer", "إيصال إيجار"],
+ "rent.r.number": ["No.", "N°", "رقم"],
+ "rent.r.issued": ["Issued on", "Émise le", "صدر في"],
+ "rent.r.landlord": ["Landlord", "Bailleur", "المؤجر"],
+ "rent.r.property": ["Property", "Bien loué", "العقار"],
+ "rent.r.period": ["Period", "Période", "الفترة"],
+ "rent.r.total": ["Total due", "Total dû", "الإجمالي المستحق"],
+ "rent.r.received": ["Amount received", "Montant reçu", "المبلغ المستلم"],
+ "rent.r.balance": ["Remaining balance", "Reste à payer", "المتبقي"],
+ "rent.r.settled": ["The landlord acknowledges receipt of the amount above and declares the rent for this period fully paid.", "Le bailleur reconnaît avoir reçu la somme ci-dessus et déclare le loyer de cette période intégralement réglé.", "يقرّ المؤجر باستلام المبلغ أعلاه ويصرّح بأن إيجار هذه الفترة مسدّد بالكامل."],
+ "rent.r.partial": ["The landlord acknowledges receipt of this partial payment on the rent for this period. The balance remains due.", "Le bailleur reconnaît avoir reçu ce paiement partiel sur le loyer de cette période. Le solde reste dû.", "يقرّ المؤجر باستلام هذه الدفعة الجزئية من إيجار هذه الفترة. يبقى الرصيد مستحقًا."],
+ "rent.r.signature": ["Landlord's signature", "Signature du bailleur", "توقيع المؤجر"],
+ "rent.r.footer": ["Document drawn up by the landlord with the eservices app. It is a private receipt, not an official or administrative document.", "Document établi par le bailleur avec l'application eservices. Il s'agit d'une quittance privée, et non d'un document officiel ou administratif.", "وثيقة أعدّها المؤجر عبر تطبيق eservices. هي إيصال خاص وليست وثيقة رسمية أو إدارية."],
 }

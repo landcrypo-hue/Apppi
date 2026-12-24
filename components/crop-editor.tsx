@@ -3,12 +3,15 @@
 import { useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/contexts/i18n-context"
-import { FULL_QUAD, renderPage, type Quad } from "@/lib/image-tools"
+import { FULL_QUAD, isFullQuad, renderPage, type Quad } from "@/lib/image-tools"
 
 // Full-screen editor: drag the 4 corners onto the document corners.
 export function CropEditor({ img, initial, auto, onApply, onCancel }: { img: HTMLImageElement; initial: Quad; auto: Quad | null; onApply: (q: Quad) => void; onCancel: () => void }) {
   const { t } = useI18n()
-  const [quad, setQuad] = useState<Quad>(initial)
+  // With no crop yet, start slightly inside the photo so the handles are easy to grab.
+  const INSET: Quad = [{ x: 0.08, y: 0.08 }, { x: 0.92, y: 0.08 }, { x: 0.92, y: 0.92 }, { x: 0.08, y: 0.92 }]
+  const [quad, setQuad] = useState<Quad>(isFullQuad(initial) ? INSET : initial)
+  const [noAuto, setNoAuto] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const preview = useMemo(() => renderPage(img, 0, "original", 1000).toDataURL("image/jpeg", 0.8), [img])
   const drag = useRef<number | null>(null)
@@ -48,8 +51,9 @@ export function CropEditor({ img, initial, auto, onApply, onCancel }: { img: HTM
         </div>
       </div>
       <p className="px-4 text-center text-xs text-muted-foreground">{t("scan.cropHint")}</p>
+      {noAuto && <p className="px-4 pt-1 text-center text-xs text-destructive">{t("scan.cropNoAuto")}</p>}
       <div className="grid grid-cols-2 gap-2 p-3">
-        <Button variant="outline" disabled={!auto} onClick={() => auto && setQuad(auto)}>
+        <Button variant="outline" onClick={() => (auto ? (setNoAuto(false), setQuad(auto)) : setNoAuto(true))}>
           {t("scan.cropAuto")}
         </Button>
         <Button variant="outline" onClick={() => setQuad(FULL_QUAD)}>

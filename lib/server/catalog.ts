@@ -1,18 +1,8 @@
 // Server-side price list. The server never trusts an amount sent by the browser.
-// Every current service costs 0.25 Pi. Add new services here before selling them.
+// Only services that truly need payment are listed. Add a service here before selling it.
 export const SERVICE_PRICES: Record<string, number> = {
-  // app/services/pi-payment
-  "birth-certificate": 0.25,
-  "residence-attestation": 0.25,
-  "tax-statement": 0.25,
-  "company-rc": 0.25,
-  "electricity-bill": 0.25,
-  "water-bill": 0.25,
-  "telecom-bill": 0.25,
-  "syndic-fees": 0.25,
-  // PiPaymentDialog service types
-  "document-request": 0.25,
-  "bill-payment": 0.25,
+  // Rental receipts: the first FREE_RECEIPTS per account are free, then this price per receipt.
+  "rent-receipt": 0.25,
 }
 
 export interface ResolvedService {

@@ -6,15 +6,15 @@ import { notify } from "@/lib/server/notify"
 import { requireUser, type PiUserInfo } from "@/lib/server/pi-api"
 import { optDate, optStr, reqEnum, reqId, reqStr } from "@/lib/server/validate"
 
-type Row = Record<string, any>
-interface Ctx {
+export type Row = Record<string, any>
+export interface Ctx {
   db: D1DatabaseLike
   user: PiUserInfo
   body: Record<string, unknown>
   p: Record<string, string>
   q: URLSearchParams
 }
-interface Route {
+export interface Route {
   method: string
   re: RegExp
   keys: string[]
@@ -22,13 +22,13 @@ interface Route {
   h: (c: Ctx) => Promise<Record<string, unknown>>
 }
 
-function route(method: string, pattern: string, status: number, h: Route["h"]): Route {
+export function route(method: string, pattern: string, status: number, h: Route["h"]): Route {
   const keys: string[] = []
   const re = new RegExp("^" + pattern.replace(/:(\w+)/g, (_m, k: string) => (keys.push(k), "([^/]+)")) + "$")
   return { method, re, keys, status, h }
 }
 
-async function dispatch(request: Request, prefix: RegExp, routes: Route[]): Promise<Response> {
+export async function dispatch(request: Request, prefix: RegExp, routes: Route[]): Promise<Response> {
   try {
     const url = new URL(request.url)
     const path = url.pathname.replace(prefix, "").replace(/\/+$/, "") || "/"
@@ -51,7 +51,7 @@ async function dispatch(request: Request, prefix: RegExp, routes: Route[]): Prom
 export const TICKET_CATEGORIES = ["account", "payment", "syndic", "documents", "technical", "other"] as const
 const MAX_OPEN_TICKETS = 5
 
-async function isAdmin(db: D1DatabaseLike, uid: string): Promise<boolean> {
+export async function isAdmin(db: D1DatabaseLike, uid: string): Promise<boolean> {
   return !!(await db.prepare("SELECT 1 AS ok FROM admins WHERE uid = ?").bind(uid).first())
 }
 async function adminUids(db: D1DatabaseLike): Promise<string[]> {
@@ -248,3 +248,144 @@ const procRoutes: Route[] = [
 ]
 
 export const handleProcedures = (request: Request) => dispatch(request, /^\/api\/procedures/, procRoutes)
+
+// ───────────────────────────── Places that accept Pi (community directory) ─────────────────────────────
+export const PLACE_CATEGORIES = ["food", "grocery", "shopping", "health", "transport", "services", "hospitality", "education", "other"] as const
+const MAX_SUBMISSIONS_PER_DAY = 10
+const R_EARTH_KM = 6371
+
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const rad = Math.PI / 180
+  const dLat = (lat2 - lat1) * rad
+  const dLng = (lng2 - lng1) * rad
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) ** 2
+  return 2 * R_EARTH_KM * Math.asin(Math.min(1, Math.sqrt(a)))
+}
+function coord(v: unknown, field: string, lim: number): number {
+  const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v
+  if (typeof n !== "number" || !Number.isFinite(n) || Math.abs(n) > lim) throw new HttpError(400, `Invalid ${field}`)
+  return n
+}
+function phoneOk(v: unknown): string | null {
+  const s = optStr(v, "phone", 30)
+  if (s && !/^[+0-9 ()./-]{5,30}$/.test(s)) throw new HttpError(400, "Invalid phone")
+  return s
+}
+
+const PLACE_FIELDS = "id, name, category, address, city, lat, lng, phone, notes, status, created_at"
+
+const placeRoutes: Route[] = [
+  route("GET", "/nearby", 200, async (c) => {
+    const lat = coord(c.q.get("lat"), "lat", 90)
+    const lng = coord(c.q.get("lng"), "lng", 180)
+    const radius = Math.min(100, Math.max(1, Number(c.q.get("radius") ?? 10) || 10))
+    const cat = c.q.get("category")
+    const dLat = radius / 111
+    const dLng = radius / (111 * Math.max(0.05, Math.cos((lat * Math.PI) / 180)))
+    const args: unknown[] = [lat - dLat, lat + dLat, lng - dLng, lng + dLng]
+    let sql = `SELECT ${PLACE_FIELDS},
+      (SELECT COUNT(*) FROM pi_place_votes v WHERE v.place_id = pi_places.id AND v.kind = 'confirm') AS confirms,
+      (SELECT COUNT(*) FROM pi_place_votes v WHERE v.place_id = pi_places.id AND v.kind = 'report') AS reports,
+      (SELECT kind FROM pi_place_votes v WHERE v.place_id = pi_places.id AND v.uid = ?) AS my_vote
+      FROM pi_places WHERE status = 'approved' AND lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?`
+    args.unshift(c.user.uid)
+    if (cat && (PLACE_CATEGORIES as readonly string[]).includes(cat)) (sql += " AND category = ?", args.push(cat))
+    sql += " LIMIT 300"
+    const r = await c.db.prepare(sql).bind(...args).all<Row>()
+    const places = (r.results ?? [])
+      .map((p) => ({ ...p, distance_km: Math.round(haversineKm(lat, lng, p.lat, p.lng) * 10) / 10 }))
+      .filter((p) => p.distance_km <= radius)
+      .sort((a, b) => a.distance_km - b.distance_km)
+      .slice(0, 50)
+    return { places }
+  }),
+
+  route("GET", "/mine", 200, async (c) => {
+    const r = await c.db.prepare(`SELECT ${PLACE_FIELDS} FROM pi_places WHERE owner_uid = ? ORDER BY created_at DESC LIMIT 50`).bind(c.user.uid).all<Row>()
+    return { places: r.results ?? [] }
+  }),
+
+  route("GET", "/pending", 200, async (c) => {
+    if (!(await isAdmin(c.db, c.user.uid))) throw new HttpError(403, "Not allowed")
+    const r = await c.db
+      .prepare(
+        `SELECT ${PLACE_FIELDS}, owner_uid,
+          (SELECT COUNT(*) FROM pi_place_votes v WHERE v.place_id = pi_places.id AND v.kind = 'report') AS reports
+         FROM pi_places WHERE status = 'pending' ORDER BY created_at LIMIT 100`,
+      )
+      .all<Row>()
+    return { places: r.results ?? [] }
+  }),
+
+  route("POST", "/", 201, async (c) => {
+    const name = reqStr(c.body.name, "name", 100)
+    const category = reqEnum(c.body.category, "category", PLACE_CATEGORIES)
+    const lat = coord(c.body.lat, "lat", 90)
+    const lng = coord(c.body.lng, "lng", 180)
+    if (lat === 0 && lng === 0) throw new HttpError(400, "Invalid location")
+    const address = optStr(c.body.address, "address", 200)
+    const city = optStr(c.body.city, "city", 80)
+    const phone = phoneOk(c.body.phone)
+    const notes = optStr(c.body.notes, "notes", 300)
+    const admin = await isAdmin(c.db, c.user.uid)
+    if (!admin) {
+      const n = await c.db.prepare("SELECT COUNT(*) AS n FROM pi_places WHERE owner_uid = ? AND created_at > datetime('now', '-1 day')").bind(c.user.uid).first<{ n: number }>()
+      if ((n?.n ?? 0) >= MAX_SUBMISSIONS_PER_DAY) throw new HttpError(429, "Daily limit reached. Try again tomorrow.")
+    }
+    const dup = await c.db
+      .prepare("SELECT 1 AS ok FROM pi_places WHERE lower(name) = lower(?) AND status != 'rejected' AND abs(lat - ?) < 0.0005 AND abs(lng - ?) < 0.0005")
+      .bind(name, lat, lng)
+      .first()
+    if (dup) throw new HttpError(409, "This place is already listed")
+    const id = crypto.randomUUID()
+    const status = admin ? "approved" : "pending"
+    await c.db.prepare("INSERT INTO pi_places (id, owner_uid, name, category, address, city, lat, lng, phone, notes, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, c.user.uid, name, category, address, city, lat, lng, phone, notes, status).run()
+    if (!admin) await notify(c.db, await adminUids(c.db), { kind: "places", title: "New place to review", body: name, link: "/services/nearby" })
+    return { id, status }
+  }),
+
+  route("POST", "/:id/approve", 200, async (c) => decide(c, "approved")),
+  route("POST", "/:id/reject", 200, async (c) => decide(c, "rejected")),
+
+  route("POST", "/:id/vote", 200, async (c) => {
+    const id = reqId(c.p.id, "id")
+    const kind = reqEnum(c.body.kind, "kind", ["confirm", "report"] as const)
+    const p = await c.db.prepare("SELECT id, owner_uid, name, status FROM pi_places WHERE id = ?").bind(id).first<Row>()
+    if (!p || p.status !== "approved") throw new HttpError(404, "Place not found")
+    if (p.owner_uid === c.user.uid) throw new HttpError(403, "You cannot vote on your own place")
+    await c.db.prepare("INSERT INTO pi_place_votes (place_id, uid, kind) VALUES (?, ?, ?) ON CONFLICT(place_id, uid) DO UPDATE SET kind = excluded.kind, created_at = datetime('now')").bind(id, c.user.uid, kind).run()
+    const t = await c.db
+      .prepare("SELECT COALESCE(SUM(kind = 'confirm'), 0) AS confirms, COALESCE(SUM(kind = 'report'), 0) AS reports FROM pi_place_votes WHERE place_id = ?")
+      .bind(id)
+      .first<{ confirms: number; reports: number }>()
+    // 3+ reports that outweigh confirmations send the place back to review.
+    if ((t?.reports ?? 0) >= 3 && (t?.reports ?? 0) > (t?.confirms ?? 0)) {
+      await c.db.prepare("UPDATE pi_places SET status = 'pending', updated_at = datetime('now') WHERE id = ?").bind(id).run()
+      await notify(c.db, await adminUids(c.db), { kind: "places", title: "Place reported by users", body: p.name, link: "/services/nearby" })
+    }
+    return { confirms: t?.confirms ?? 0, reports: t?.reports ?? 0 }
+  }),
+
+  route("DELETE", "/:id", 200, async (c) => {
+    const id = reqId(c.p.id, "id")
+    const p = await c.db.prepare("SELECT owner_uid FROM pi_places WHERE id = ?").bind(id).first<Row>()
+    if (!p || (p.owner_uid !== c.user.uid && !(await isAdmin(c.db, c.user.uid)))) throw new HttpError(404, "Place not found")
+    await c.db.batch([c.db.prepare("DELETE FROM pi_place_votes WHERE place_id = ?").bind(id), c.db.prepare("DELETE FROM pi_places WHERE id = ?").bind(id)])
+    return { ok: true }
+  }),
+]
+
+async function decide(c: Ctx, status: "approved" | "rejected") {
+  if (!(await isAdmin(c.db, c.user.uid))) throw new HttpError(403, "Not allowed")
+  const id = reqId(c.p.id, "id")
+  const p = await c.db.prepare("SELECT owner_uid, name FROM pi_places WHERE id = ?").bind(id).first<Row>()
+  if (!p) throw new HttpError(404, "Place not found")
+  await c.db.batch([
+    c.db.prepare("UPDATE pi_places SET status = ?, updated_at = datetime('now') WHERE id = ?").bind(status, id),
+    c.db.prepare("DELETE FROM pi_place_votes WHERE place_id = ?").bind(id),
+  ])
+  await notify(c.db, [p.owner_uid], { kind: "places", title: status === "approved" ? "Your place was approved" : "Your place was not approved", body: p.name, link: "/services/nearby" })
+  return { ok: true }
+}
+
+export const handlePlaces = (request: Request) => dispatch(request, /^\/api\/places/, placeRoutes)

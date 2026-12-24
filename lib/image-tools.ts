@@ -107,9 +107,10 @@ function boxBlur(src: Uint8ClampedArray, w: number, h: number, r: number): Uint8
 // Pure function (testable): finds the biggest paper-like quadrilateral in a grayscale image.
 export function findDocumentQuad(gray: Uint8ClampedArray, w: number, h: number): Quad | null {
   const blur = boxBlur(boxBlur(gray, w, h, 2), w, h, 2)
-  const thr = otsu(blur)
+  const base = otsu(blur)
   let best: { quad: Quad; area: number } | null = null
-  for (const bright of [true, false]) {
+  // Several thresholds: shadows or a low-contrast table can defeat a single global one.
+  for (const [bright, thr] of [[true, base], [false, base], [true, base - 22], [true, base + 22], [false, base - 22], [false, base + 22]] as Array<[boolean, number]>) {
     const seen = new Uint8Array(w * h)
     const stack = new Int32Array(w * h)
     for (let s0 = 0; s0 < w * h; s0++) {

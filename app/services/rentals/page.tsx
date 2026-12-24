@@ -1,0 +1,376 @@
+"use client"
+
+import { useState } from "react"
+import { ArrowLeft, Bell, ChevronRight, Home, Loader2, Plus, Receipt, Trash2 } from "lucide-react"
+import { Header } from "@/components/header"
+import { BottomNav } from "@/components/bottom-nav"
+import { RequireAuth } from "@/components/require-auth"
+import { DocViewer } from "@/components/doc-viewer"
+import { useConfirm } from "@/components/confirm-dialog"
+import { Empty, ErrorNote, Field, Loading, inputCls, num, useBusy, useLoad, type Row } from "@/components/syndic/common"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { useI18n } from "@/contexts/i18n-context"
+import { api } from "@/lib/api-client"
+import { createPiPayment } from "@/lib/pi-sdk"
+import { buildReceiptPdf } from "@/lib/receipt-pdf"
+
+const KINDS = ["apartment", "house", "shop", "office", "land", "parking", "other"]
+const CURRENCIES = ["MAD", "EUR", "USD"]
+const METHODS = ["cash", "bank", "cheque", "pi", "other"]
+const today = () => new Date().toISOString().slice(0, 10)
+
+type View = { v: "home" } | { v: "prop"; id: string } | { v: "lease"; id: string; propId: string }
+
+export default function RentalsPage() {
+  const [view, setView] = useState<View>({ v: "home" })
+  return (
+    <RequireAuth>
+      <div className="min-h-screen bg-background">
+        <Header />
+        <main className="container space-y-4 px-4 pb-24 pt-6">
+          {view.v === "home" && <Home_ go={setView} />}
+          {view.v === "prop" && <PropertyView id={view.id} go={setView} />}
+          {view.v === "lease" && <LeaseView id={view.id} propId={view.propId} go={setView} />}
+        </main>
+        <BottomNav />
+      </div>
+    </RequireAuth>
+  )
+}
+
+function BackBtn({ onClick }: { onClick: () => void }) {
+  const { t } = useI18n()
+  return (
+    <Button variant="ghost" size="sm" onClick={onClick}>
+      <ArrowLeft className="me-1 h-4 w-4 rtl:rotate-180" />
+      {t("common.back")}
+    </Button>
+  )
+}
+
+function Home_({ go }: { go: (v: View) => void }) {
+  const { t, money } = useI18n()
+  const [adding, setAdding] = useState(false)
+  const { data, error, loading, reload } = useLoad(() => api("/api/rentals/overview"), [])
+  const props: Row[] = data?.properties ?? []
+  const totals: Record<string, Row> = data?.totals ?? {}
+  return (
+    <>
+      <div>
+        <h1 className="text-2xl font-bold">{t("rent.title")}</h1>
+        <p className="text-sm text-muted-foreground">{t("rent.subtitle")}</p>
+      </div>
+      <ErrorNote message={error} />
+      {loading && !data ? <Loading /> : (
+        <>
+          {Object.entries(totals).map(([cur, x]) => (
+            <Card key={cur}>
+              <CardContent className="space-y-2 p-4">
+                <p className="text-xs font-medium text-muted-foreground">{t("rent.thisMonth")} · {cur}</p>
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div><p className="text-xs text-muted-foreground">{t("rent.expected")}</p><p className="font-semibold">{money(x.due, cur)}</p></div>
+                  <div><p className="text-xs text-muted-foreground">{t("rent.collected")}</p><p className="font-semibold text-green-600">{money(x.paid, cur)}</p></div>
+                  <div><p className="text-xs text-muted-foreground">{t("rent.late")}</p><p className="font-semibold text-destructive">{money(x.overdue, cur)}</p></div>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+          {data && <p className="text-xs text-muted-foreground">{t("rent.freeLeft", { n: data.freeReceiptsLeft, price: data.receiptPrice })}</p>}
+          {props.length === 0 && !loading && <Empty text={t("rent.noProps")} />}
+          {props.map((p) => (
+            <Card key={p.id} className="cursor-pointer hover:bg-accent/10" onClick={() => go({ v: "prop", id: p.id })}>
+              <CardContent className="flex items-center gap-3 p-4">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Home className="h-5 w-5" /></div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{p.name}</p>
+                  <p className="text-xs text-muted-foreground">{t("rent.kind." + p.kind)}{p.city ? ` · ${p.city}` : ""}</p>
+                  {p.overdue_count > 0 && <p className="text-xs text-destructive">{t("rent.overdueMonths", { n: p.overdue_count, amount: money(p.overdue_cents, p.currency) })}</p>}
+                </div>
+                <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground rtl:rotate-180" />
+              </CardContent>
+            </Card>
+          ))}
+          {adding ? <PropertyForm onDone={() => { setAdding(false); reload() }} onCancel={() => setAdding(false)} /> : (
+            <Button className="w-full" onClick={() => setAdding(true)}><Plus className="me-1 h-4 w-4" />{t("rent.addProperty")}</Button>
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
+function PropertyForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+  const { t } = useI18n()
+  const [name, setName] = useState("")
+  const [kind, setKind] = useState("apartment")
+  const [address, setAddress] = useState("")
+  const [city, setCity] = useState("")
+  const { busy, err, run } = useBusy()
+  return (
+    <Card>
+      <CardContent className="space-y-3 p-4">
+        <Field label={t("rent.propName")}><input className={inputCls} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label={t("rent.kind")}><select className={inputCls} value={kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map((k) => <option key={k} value={k}>{t("rent.kind." + k)}</option>)}</select></Field>
+        <Field label={t("rent.address")}><input className={inputCls} value={address} onChange={(e) => setAddress(e.target.value)} /></Field>
+        <Field label={t("rent.city")}><input className={inputCls} value={city} onChange={(e) => setCity(e.target.value)} /></Field>
+        <ErrorNote message={err} />
+        <div className="flex gap-2">
+          <Button disabled={busy || !name.trim()} onClick={() => run(() => api("/api/rentals/properties", { method: "POST", body: { name, kind, address, city } }), onDone)}>
+            {busy && <Loader2 className="me-1 h-4 w-4 animate-spin" />}{t("common.create")}
+          </Button>
+          <Button variant="outline" onClick={onCancel}>{t("common.cancel")}</Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function PropertyView({ id, go }: { id: string; go: (v: View) => void }) {
+  const { t, money } = useI18n()
+  const ask = useConfirm()
+  const [adding, setAdding] = useState(false)
+  const { data, error, loading, reload } = useLoad(() => api(`/api/rentals/properties/${id}`), [id])
+  const { err, run } = useBusy()
+  const p: Row | undefined = data?.property
+  const leases: Row[] = data?.leases ?? []
+  return (
+    <>
+      <BackBtn onClick={() => go({ v: "home" })} />
+      <ErrorNote message={error} />
+      {loading && !data ? <Loading /> : p && (
+        <>
+          <div>
+            <h1 className="text-xl font-bold">{p.name}</h1>
+            <p className="text-sm text-muted-foreground">{t("rent.kind." + p.kind)}{p.address ? ` · ${p.address}` : ""}{p.city ? ` · ${p.city}` : ""}</p>
+          </div>
+          <h2 className="font-semibold">{t("rent.leases")}</h2>
+          {leases.length === 0 && <Empty text={t("rent.noLeases")} />}
+          {leases.map((l) => (
+            <Card key={l.id} className="cursor-pointer hover:bg-accent/10" onClick={() => go({ v: "lease", id: l.id, propId: id })}>
+              <CardContent className="flex items-center gap-3 p-4">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <p className="truncate font-medium">{l.tenant_name}</p>
+                    <Badge variant={l.status === "active" ? "default" : "secondary"}>{t(l.status === "active" ? "rent.active" : "rent.ended")}</Badge>
+                  </div>
+                  <p className="text-sm text-muted-foreground">{money(l.rent_cents + l.charges_cents, l.currency)}</p>
+                  {l.overdue_count > 0 && <p className="text-xs text-destructive">{t("rent.overdueMonths", { n: l.overdue_count, amount: money(l.overdue_cents, l.currency) })}</p>}
+                </div>
+                <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground rtl:rotate-180" />
+              </CardContent>
+            </Card>
+          ))}
+          {adding ? <LeaseForm propId={id} onDone={() => { setAdding(false); reload() }} onCancel={() => setAdding(false)} /> : (
+            <Button className="w-full" onClick={() => setAdding(true)}><Plus className="me-1 h-4 w-4" />{t("rent.addLease")}</Button>
+          )}
+          <ErrorNote message={err} />
+          <Button variant="outline" className="w-full text-destructive" onClick={async () => {
+            if (await ask({ title: t("rent.deleteProp"), message: t("rent.deleteMsg"), danger: true, confirmLabel: t("common.delete") }))
+              run(() => api(`/api/rentals/properties/${id}`, { method: "DELETE" }), () => go({ v: "home" }))
+          }}><Trash2 className="me-1 h-4 w-4" />{t("rent.deleteProp")}</Button>
+        </>
+      )}
+    </>
+  )
+}
+
+function LeaseForm({ propId, onDone, onCancel }: { propId: string; onDone: () => void; onCancel: () => void }) {
+  const { t } = useI18n()
+  const [f, setF] = useState({ tenant_name: "", tenant_phone: "", tenant_email: "", rent: "", charges: "", deposit: "", currency: "MAD", due_day: "1", start_date: today(), end_date: "", notes: "" })
+  const set = (k: string) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
+  const { busy, err, run } = useBusy()
+  const submit = () => run(() => api(`/api/rentals/properties/${propId}/leases`, { method: "POST", body: {
+    tenant_name: f.tenant_name, tenant_phone: f.tenant_phone, tenant_email: f.tenant_email,
+    rent: num(f.rent), charges: num(f.charges), deposit: num(f.deposit), currency: f.currency,
+    due_day: Number(f.due_day), start_date: f.start_date, end_date: f.end_date || undefined, notes: f.notes } }), onDone)
+  return (
+    <Card>
+      <CardContent className="space-y-3 p-4">
+        <Field label={t("rent.tenant")}><input className={inputCls} value={f.tenant_name} onChange={set("tenant_name")} /></Field>
+        <Field label={t("rent.phone")}><input className={inputCls} inputMode="tel" value={f.tenant_phone} onChange={set("tenant_phone")} /></Field>
+        <Field label={t("rent.email")}><input className={inputCls} inputMode="email" value={f.tenant_email} onChange={set("tenant_email")} /></Field>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label={t("rent.rent")}><input className={inputCls} inputMode="decimal" value={f.rent} onChange={set("rent")} /></Field>
+          <Field label={t("rent.charges")}><input className={inputCls} inputMode="decimal" value={f.charges} onChange={set("charges")} /></Field>
+          <Field label={t("rent.deposit")}><input className={inputCls} inputMode="decimal" value={f.deposit} onChange={set("deposit")} /></Field>
+          <Field label={t("rent.currency")}><select className={inputCls} value={f.currency} onChange={set("currency")}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></Field>
+        </div>
+        <Field label={t("rent.dueDay")}><input className={inputCls} type="number" min={1} max={28} value={f.due_day} onChange={set("due_day")} /></Field>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label={t("rent.start")}><input className={inputCls} type="date" value={f.start_date} onChange={set("start_date")} /></Field>
+          <Field label={t("rent.end")}><input className={inputCls} type="date" value={f.end_date} onChange={set("end_date")} /></Field>
+        </div>
+        <Field label={t("rent.notes")}><textarea className={inputCls} rows={2} value={f.notes} onChange={set("notes")} /></Field>
+        <ErrorNote message={err} />
+        <div className="flex gap-2">
+          <Button disabled={busy || !f.tenant_name.trim() || !f.rent.trim()} onClick={submit}>{busy && <Loader2 className="me-1 h-4 w-4 animate-spin" />}{t("common.create")}</Button>
+          <Button variant="outline" onClick={onCancel}>{t("common.cancel")}</Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function LeaseView({ id, propId, go }: { id: string; propId: string; go: (v: View) => void }) {
+  const { t, money, date, lang, dir } = useI18n()
+  const ask = useConfirm()
+  const [payFor, setPayFor] = useState<Row | null>(null)
+  const [doc, setDoc] = useState<{ title: string; bytes: Uint8Array } | null>(null)
+  const [msg, setMsg] = useState("")
+  const [working, setWorking] = useState("")
+  const { data, error, loading, reload } = useLoad(() => api(`/api/rentals/leases/${id}`), [id])
+  const { err, run, setErr } = useBusy()
+  const l: Row | undefined = data?.lease
+  const cur = l?.currency ?? "MAD"
+  const methodLabel = (m: string) => (m === "cheque" ? t("rent.cheque") : t("pay." + m))
+
+  const showReceipt = async (paymentId: string) => {
+    const r = (await api(`/api/rentals/payments/${paymentId}/receipt`)).receipt
+    const L = {
+      title: t("rent.r.title"), number: t("rent.r.number"), issued: t("rent.r.issued"), landlord: t("rent.r.landlord"), tenant: t("rent.tenant"),
+      property: t("rent.r.property"), period: t("rent.r.period"), rent: t("rent.rent"), charges: t("rent.charges"), total: t("rent.r.total"),
+      received: t("rent.r.received"), method: t("rent.method"), paidOn: t("rent.paidOn"), balance: t("rent.r.balance"),
+      settledText: t("rent.r.settled"), partialText: t("rent.r.partial"), footer: t("rent.r.footer"), signature: t("rent.r.signature"),
+    }
+    const [y, m] = r.period.split("-").map(Number)
+    const period = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(lang === "ar" ? "ar" : lang, { month: "long", year: "numeric", timeZone: "UTC" })
+    const bytes = await buildReceiptPdf({
+      number: r.number, issuedAt: date(r.issued_at), landlord: r.landlord, tenant: r.tenant,
+      property: r.property.name, address: [r.property.address, r.property.city].filter(Boolean).join(", "),
+      period, rent: money(r.rent_cents, r.currency), charges: money(r.charges_cents, r.currency), due: money(r.due_cents, r.currency),
+      amount: money(r.amount_cents, r.currency), method: methodLabel(r.method), paidAt: date(r.paid_at), settled: r.settled, balance: money(r.balance_cents, r.currency),
+    }, L, dir === "rtl")
+    setDoc({ title: `${t("rent.r.title")} ${r.number}`, bytes })
+  }
+
+  const issue = async (pay: Row) => {
+    setErr("")
+    setWorking(pay.id)
+    try {
+      if (pay.receipt_number) return await showReceipt(pay.id)
+      let piId: string | undefined
+      if ((data?.freeReceiptsLeft ?? 0) <= 0) {
+        const price = data?.receiptPrice ?? 0.25
+        if (!(await ask({ title: t("rent.payTitle"), message: t("rent.payMsg", { price }), confirmLabel: t("rent.payGo", { price }) }))) return
+        const res = await createPiPayment("rent-receipt", price, { serviceId: "rent-receipt", rentPaymentId: pay.id })
+        if (res.status !== "completed") return setMsg(t("rent.payCancelled"))
+        piId = res.identifier
+      }
+      await api(`/api/rentals/payments/${pay.id}/receipt`, { method: "POST", body: { pi_payment_id: piId } })
+      await showReceipt(pay.id)
+      reload()
+    } catch (e) {
+      setErr((e as Error).message)
+    } finally {
+      setWorking("")
+    }
+  }
+
+  const copyReminder = async (s: Row) => {
+    const [y, m] = s.period.split("-").map(Number)
+    const period = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(lang === "ar" ? "ar" : lang, { month: "long", year: "numeric", timeZone: "UTC" })
+    const text = t("rent.remindText", { name: l!.tenant_name, period, amount: money(s.due_cents - s.paid_cents, cur) })
+    try { await navigator.clipboard.writeText(text); setMsg(t("rent.copied")) } catch { setMsg(text) }
+  }
+
+  return (
+    <>
+      <BackBtn onClick={() => go({ v: "prop", id: propId })} />
+      <ErrorNote message={error || err} />
+      {msg && <p className="rounded-md bg-muted p-2 text-sm">{msg}</p>}
+      {loading && !data ? <Loading /> : l && (
+        <>
+          <div>
+            <div className="flex items-center gap-2"><h1 className="text-xl font-bold">{l.tenant_name}</h1><Badge variant={l.status === "active" ? "default" : "secondary"}>{t(l.status === "active" ? "rent.active" : "rent.ended")}</Badge></div>
+            <p className="text-sm text-muted-foreground">{data.property.name} · {money(l.rent_cents, cur)} + {money(l.charges_cents, cur)}</p>
+            <p className="text-xs text-muted-foreground">{date(l.start_date)}{l.end_date ? ` → ${date(l.end_date)}` : ""}{l.tenant_phone ? ` · ${l.tenant_phone}` : ""}</p>
+          </div>
+          {data.summary.overdue_count > 0 && <p className="text-sm text-destructive">{t("rent.overdueMonths", { n: data.summary.overdue_count, amount: money(data.summary.overdue_cents, cur) })}</p>}
+          <p className="text-xs text-muted-foreground">{t("rent.freeLeft", { n: data.freeReceiptsLeft, price: data.receiptPrice })}</p>
+          <h2 className="font-semibold">{t("rent.schedule")}</h2>
+          {(data.schedule as Row[]).map((s) => (
+            <Card key={s.period}>
+              <CardContent className="space-y-2 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="font-medium">{s.period}</p>
+                    <p className="text-xs text-muted-foreground">{t("rent.due")} {date(s.due_date)} · {money(s.paid_cents, cur)} / {money(s.due_cents, cur)}</p>
+                  </div>
+                  <Badge variant={s.status === "paid" ? "default" : s.status === "overdue" ? "destructive" : "outline"}>{t("rent.st." + s.status)}</Badge>
+                </div>
+                {(s.payments as Row[]).map((p) => (
+                  <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 p-2 text-sm">
+                    <span>{money(p.amount_cents, cur)} · {methodLabel(p.method)} · {date(p.paid_at)}</span>
+                    <span className="flex gap-1">
+                      <Button size="sm" variant="outline" disabled={!!working} onClick={() => issue(p)}>
+                        {working === p.id ? <Loader2 className="me-1 h-4 w-4 animate-spin" /> : <Receipt className="me-1 h-4 w-4" />}
+                        {p.receipt_number ? t("rent.viewReceipt") : t("rent.makeReceipt")}
+                      </Button>
+                      {!p.receipt_number && (
+                        <Button size="sm" variant="ghost" aria-label={t("rent.deletePay")} onClick={async () => {
+                          if (await ask({ title: t("rent.deletePay"), message: t("rent.deleteMsg"), danger: true, confirmLabel: t("common.delete") }))
+                            run(() => api(`/api/rentals/payments/${p.id}`, { method: "DELETE" }), reload)
+                        }}><Trash2 className="h-4 w-4" /></Button>
+                      )}
+                    </span>
+                  </div>
+                ))}
+                <div className="flex flex-wrap gap-2">
+                  {l.status === "active" && s.paid_cents < s.due_cents && (
+                    <Button size="sm" onClick={() => setPayFor(s)}><Plus className="me-1 h-4 w-4" />{t("rent.recordPayment")}</Button>
+                  )}
+                  {s.status === "overdue" && l.status === "active" && (
+                    <Button size="sm" variant="outline" onClick={() => copyReminder(s)}><Bell className="me-1 h-4 w-4" />{t("rent.remind")}</Button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+          {payFor && <PaymentForm lease={l} row={payFor} onDone={() => { setPayFor(null); reload() }} onCancel={() => setPayFor(null)} />}
+          <div className="flex flex-col gap-2">
+            {l.status === "active" && (
+              <Button variant="outline" onClick={async () => {
+                if (await ask({ title: t("rent.endLease"), message: t("rent.endLeaseMsg"), confirmLabel: t("rent.endLease") })) run(() => api(`/api/rentals/leases/${id}/end`, { method: "POST", body: {} }), reload)
+              }}>{t("rent.endLease")}</Button>
+            )}
+            <Button variant="outline" className="text-destructive" onClick={async () => {
+              if (await ask({ title: t("rent.deleteLease"), message: t("rent.deleteMsg"), danger: true, confirmLabel: t("common.delete") }))
+                run(() => api(`/api/rentals/leases/${id}`, { method: "DELETE" }), () => go({ v: "prop", id: propId }))
+            }}><Trash2 className="me-1 h-4 w-4" />{t("rent.deleteLease")}</Button>
+          </div>
+        </>
+      )}
+      {doc && <DocViewer title={doc.title} mime="application/pdf" bytes={doc.bytes} onClose={() => setDoc(null)} />}
+    </>
+  )
+}
+
+function PaymentForm({ lease, row, onDone, onCancel }: { lease: Row; row: Row; onDone: () => void; onCancel: () => void }) {
+  const { t, money } = useI18n()
+  const remaining = row.due_cents - row.paid_cents
+  const [amount, setAmount] = useState((remaining / 100).toFixed(2))
+  const [method, setMethod] = useState("cash")
+  const [paidAt, setPaidAt] = useState(today())
+  const [note, setNote] = useState("")
+  const { busy, err, run } = useBusy()
+  return (
+    <Card className="border-primary">
+      <CardContent className="space-y-3 p-4">
+        <p className="font-medium">{t("rent.recordPayment")} · {row.period} · {money(remaining, lease.currency)}</p>
+        <Field label={t("rent.amount")}><input className={inputCls} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+        <Field label={t("rent.method")}><select className={inputCls} value={method} onChange={(e) => setMethod(e.target.value)}>{METHODS.map((m) => <option key={m} value={m}>{m === "cheque" ? t("rent.cheque") : t("pay." + m)}</option>)}</select></Field>
+        <Field label={t("rent.paidOn")}><input className={inputCls} type="date" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} /></Field>
+        <Field label={t("rent.note")}><input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <ErrorNote message={err} />
+        <div className="flex gap-2">
+          <Button disabled={busy || !amount.trim()} onClick={() => run(() => api(`/api/rentals/leases/${lease.id}/payments`, { method: "POST", body: { period: row.period, amount: num(amount), method, paid_at: paidAt, note } }), onDone)}>
+            {busy && <Loader2 className="me-1 h-4 w-4 animate-spin" />}{t("common.save")}
+          </Button>
+          <Button variant="outline" onClick={onCancel}>{t("common.cancel")}</Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}

@@ -221,14 +221,14 @@ export const DICT: Record<string, [string, string, string]> = {
   "مستجدات فواتيرك وحوادثك وإعلانات عمارتك"
  ],
  "svc.documents": [
-  "Document requests",
-  "Demandes de documents",
-  "طلبات الوثائق"
+  "Files & procedures",
+  "Dossiers & démarches",
+  "الملفات والمساطر"
  ],
  "svc.documents.desc": [
-  "Assistance with administrative paperwork",
-  "Assistance pour vos démarches administratives",
-  "مساعدة في المساطر الإدارية"
+  "Track your administrative procedures and required documents",
+  "Suivez vos démarches administratives et les pièces à fournir",
+  "تتبع مساطرك الإدارية والوثائق المطلوبة"
  ],
  "svc.scanner": [
   "Document scanner",
@@ -1525,4 +1525,555 @@ export const DICT: Record<string, [string, string, string]> = {
   "Créer le PDF ({n} pages)",
   "إنشاء PDF ({n} صفحات)"
  ],
+ "doc.openBrowser": [
+  "Open in phone browser",
+  "Ouvrir dans le navigateur du téléphone",
+  "فتح في متصفح الهاتف"
+ ],
+ "doc.linkTitle": [
+  "Create a temporary link?",
+  "Créer un lien temporaire ?",
+  "إنشاء رابط مؤقت؟"
+ ],
+ "doc.linkMsg": [
+  "To let your phone's browser open and save this file, it is sent to our server for {n} minutes through a private link, then deleted. Continue?",
+  "Pour que le navigateur du téléphone puisse ouvrir et enregistrer ce fichier, il est envoyé {n} minutes à notre serveur via un lien privé, puis supprimé. Continuer ?",
+  "ليتمكن متصفح الهاتف من فتح هذا الملف وحفظه، يُرسل إلى خادمنا لمدة {n} دقائق عبر رابط خاص ثم يُحذف. هل تريد المتابعة؟"
+ ],
+ "doc.linkConfirm": [
+  "Create link",
+  "Créer le lien",
+  "إنشاء الرابط"
+ ],
+ "doc.linkTooBig": [
+  "This file is too large for a link (4 MB max). Scan fewer pages.",
+  "Ce fichier est trop volumineux pour un lien (4 Mo max). Scannez moins de pages.",
+  "هذا الملف كبير جدًا للرابط (4 ميغابايت كحد أقصى). امسح عددًا أقل من الصفحات."
+ ],
+ "doc.linkFail": [
+  "Could not create the link. Check your connection.",
+  "Impossible de créer le lien. Vérifiez votre connexion.",
+  "تعذر إنشاء الرابط. تحقق من اتصالك."
+ ],
+ "doc.longPress": [
+  "Tip: press and hold an image to save it.",
+  "Astuce : maintenez appuyée une image pour l'enregistrer.",
+  "نصيحة: اضغط مطولًا على الصورة لحفظها."
+ ],
+ "doc.linkOpened": [
+  "Link opened. It stays valid for {n} minutes.",
+  "Lien ouvert. Il reste valable {n} minutes.",
+  "تم فتح الرابط. يبقى صالحًا لمدة {n} دقائق."
+ ],
+ "soon.title": [
+  "Coming soon",
+  "Bientôt disponible",
+  "قريبًا"
+ ],
+ "soon.body": [
+  "This service needs an official partner or data source. We will enable it only when it can work for real.",
+  "Ce service nécessite un partenaire officiel ou une source de données. Nous ne l'activerons que lorsqu'il pourra fonctionner réellement.",
+  "تتطلب هذه الخدمة شريكًا رسميًا أو مصدر بيانات. لن نفعّلها إلا عندما تعمل فعليًا."
+ ],
+ "soon.back": [
+  "Back to services",
+  "Retour aux services",
+  "العودة إلى الخدمات"
+ ],
+ "sup.subtitle": [
+  "Ask a question or report a problem. Our team answers here.",
+  "Posez une question ou signalez un problème. Notre équipe répond ici.",
+  "اطرح سؤالًا أو أبلغ عن مشكلة. فريقنا يجيب هنا."
+ ],
+ "sup.new": [
+  "New ticket",
+  "Nouveau ticket",
+  "تذكرة جديدة"
+ ],
+ "sup.subject": [
+  "Subject",
+  "Objet",
+  "الموضوع"
+ ],
+ "sup.category": [
+  "Category",
+  "Catégorie",
+  "الفئة"
+ ],
+ "sup.cat.account": [
+  "Account & sign-in",
+  "Compte et connexion",
+  "الحساب وتسجيل الدخول"
+ ],
+ "sup.cat.payment": [
+  "Payments",
+  "Paiements",
+  "الأداءات"
+ ],
+ "sup.cat.syndic": [
+  "Syndic",
+  "Syndic",
+  "السانديك"
+ ],
+ "sup.cat.documents": [
+  "Files & documents",
+  "Dossiers et documents",
+  "الملفات والوثائق"
+ ],
+ "sup.cat.technical": [
+  "Technical problem",
+  "Problème technique",
+  "مشكل تقني"
+ ],
+ "sup.cat.other": [
+  "Other",
+  "Autre",
+  "أخرى"
+ ],
+ "sup.message": [
+  "Your message",
+  "Votre message",
+  "رسالتك"
+ ],
+ "sup.send": [
+  "Send",
+  "Envoyer",
+  "إرسال"
+ ],
+ "sup.empty": [
+  "No ticket yet.",
+  "Aucun ticket pour le moment.",
+  "لا توجد تذاكر بعد."
+ ],
+ "sup.status.open": [
+  "Open",
+  "Ouvert",
+  "مفتوحة"
+ ],
+ "sup.status.answered": [
+  "Answered",
+  "Répondu",
+  "تم الرد"
+ ],
+ "sup.status.closed": [
+  "Closed",
+  "Clos",
+  "مغلقة"
+ ],
+ "sup.reply": [
+  "Write a reply",
+  "Écrire une réponse",
+  "اكتب ردًا"
+ ],
+ "sup.close": [
+  "Close ticket",
+  "Clore le ticket",
+  "إغلاق التذكرة"
+ ],
+ "sup.reopen": [
+  "Reopen",
+  "Rouvrir",
+  "إعادة الفتح"
+ ],
+ "sup.staff": [
+  "Support team",
+  "Équipe support",
+  "فريق الدعم"
+ ],
+ "sup.you": [
+  "You",
+  "Vous",
+  "أنت"
+ ],
+ "sup.back": [
+  "All tickets",
+  "Tous les tickets",
+  "كل التذاكر"
+ ],
+ "sup.mine": [
+  "My tickets",
+  "Mes tickets",
+  "تذاكري"
+ ],
+ "sup.all": [
+  "All tickets (staff)",
+  "Tous les tickets (équipe)",
+  "كل التذاكر (الفريق)"
+ ],
+ "sup.closedNote": [
+  "This ticket is closed.",
+  "Ce ticket est clos.",
+  "هذه التذكرة مغلقة."
+ ],
+ "sup.faq": [
+  "Quick answers",
+  "Réponses rapides",
+  "إجابات سريعة"
+ ],
+ "sup.faq1.q": [
+  "How do I protect my documents?",
+  "Comment protéger mes documents ?",
+  "كيف أحمي وثائقي؟"
+ ],
+ "sup.faq1.a": [
+  "Use Identity: documents are encrypted on your phone with your PIN. We cannot recover a forgotten PIN.",
+  "Utilisez Identité : vos documents sont chiffrés sur votre téléphone avec votre PIN. Nous ne pouvons pas récupérer un PIN oublié.",
+  "استخدم الهوية: تُشفَّر وثائقك على هاتفك برمز PIN. لا يمكننا استعادة رمز منسي."
+ ],
+ "sup.faq2.q": [
+  "Do you issue official documents?",
+  "Délivrez-vous des documents officiels ?",
+  "هل تصدرون وثائق رسمية؟"
+ ],
+ "sup.faq2.a": [
+  "No. Only the competent administration issues them. Eservices helps you organize your file and track the steps.",
+  "Non. Seule l'administration compétente les délivre. Eservices vous aide à organiser votre dossier et suivre les étapes.",
+  "لا. الإدارة المختصة وحدها تصدرها. تساعدك Eservices على تنظيم ملفك وتتبع الخطوات."
+ ],
+ "sup.faq3.q": [
+  "Is the app affiliated with an administration?",
+  "L'application est-elle liée à une administration ?",
+  "هل التطبيق تابع لإدارة؟"
+ ],
+ "sup.faq3.a": [
+  "No. Eservices is an independent app and is not affiliated with any government body.",
+  "Non. Eservices est une application indépendante, sans lien avec un organisme public.",
+  "لا. Eservices تطبيق مستقل وغير تابع لأي جهة حكومية."
+ ],
+ "sup.faq4.q": [
+  "How do I get an answer?",
+  "Comment obtenir une réponse ?",
+  "كيف أحصل على جواب؟"
+ ],
+ "sup.faq4.a": [
+  "Create a ticket. You get a notification as soon as our team replies.",
+  "Créez un ticket. Vous recevez une notification dès que notre équipe répond.",
+  "أنشئ تذكرة. ستصلك إشعارات فور رد فريقنا."
+ ],
+ "prc.subtitle": [
+  "Keep each procedure organized: required documents, progress and deadline.",
+  "Gardez chaque démarche organisée : pièces à fournir, avancement et échéance.",
+  "نظّم كل مسطرة: الوثائق المطلوبة والتقدم والأجل."
+ ],
+ "prc.disclaimer": [
+  "Suggested lists are general. Requirements vary: always check with the administration concerned. Eservices does not issue official documents.",
+  "Les listes proposées sont générales. Les exigences varient : vérifiez toujours auprès de l'administration concernée. Eservices ne délivre pas de documents officiels.",
+  "القوائم المقترحة عامة. تختلف المتطلبات: تحقق دائمًا لدى الإدارة المعنية. لا تصدر Eservices وثائق رسمية."
+ ],
+ "prc.new": [
+  "New file",
+  "Nouveau dossier",
+  "ملف جديد"
+ ],
+ "prc.type": [
+  "Type of procedure",
+  "Type de démarche",
+  "نوع المسطرة"
+ ],
+ "prc.kind.identity": [
+  "Identity card / passport",
+  "Carte d'identité / passeport",
+  "بطاقة الهوية / جواز السفر"
+ ],
+ "prc.kind.civil": [
+  "Civil status",
+  "État civil",
+  "الحالة المدنية"
+ ],
+ "prc.kind.residence": [
+  "Residence",
+  "Résidence",
+  "السكن"
+ ],
+ "prc.kind.tax": [
+  "Taxes",
+  "Impôts",
+  "الضرائب"
+ ],
+ "prc.kind.business": [
+  "Business",
+  "Entreprise",
+  "المقاولة"
+ ],
+ "prc.kind.property": [
+  "Property",
+  "Immobilier",
+  "العقار"
+ ],
+ "prc.kind.other": [
+  "Other",
+  "Autre",
+  "أخرى"
+ ],
+ "prc.name": [
+  "File name",
+  "Nom du dossier",
+  "اسم الملف"
+ ],
+ "prc.due": [
+  "Deadline (optional)",
+  "Échéance (facultatif)",
+  "الأجل (اختياري)"
+ ],
+ "prc.notes": [
+  "Notes (optional)",
+  "Notes (facultatif)",
+  "ملاحظات (اختياري)"
+ ],
+ "prc.items": [
+  "Documents and steps",
+  "Pièces et étapes",
+  "الوثائق والخطوات"
+ ],
+ "prc.addItem": [
+  "Add an item",
+  "Ajouter un élément",
+  "إضافة عنصر"
+ ],
+ "prc.empty": [
+  "No file yet. Create your first one.",
+  "Aucun dossier. Créez le premier.",
+  "لا توجد ملفات. أنشئ أول ملف."
+ ],
+ "prc.status.todo": [
+  "To do",
+  "À faire",
+  "للإنجاز"
+ ],
+ "prc.status.in_progress": [
+  "In progress",
+  "En cours",
+  "قيد الإنجاز"
+ ],
+ "prc.status.done": [
+  "Complete",
+  "Terminé",
+  "منتهٍ"
+ ],
+ "prc.progress": [
+  "{done} of {total} done",
+  "{done} sur {total} faits",
+  "{done} من {total} منجز"
+ ],
+ "prc.deleteMsg": [
+  "\"{name}\" and its checklist will be deleted.",
+  "« {name} » et sa liste seront supprimés.",
+  "سيتم حذف «{name}» وقائمته."
+ ],
+ "prc.dueOn": [
+  "Due {date}",
+  "Échéance {date}",
+  "الأجل {date}"
+ ],
+ "prc.overdue": [
+  "Overdue",
+  "En retard",
+  "متأخر"
+ ],
+ "prc.create": [
+  "Create file",
+  "Créer le dossier",
+  "إنشاء الملف"
+ ],
+ "prc.tpl.identity.1": [
+  "Recent ID photos",
+  "Photos d'identité récentes",
+  "صور هوية حديثة"
+ ],
+ "prc.tpl.identity.2": [
+  "Current ID card, passport or birth certificate",
+  "Carte d'identité, passeport ou acte de naissance en cours",
+  "بطاقة الهوية أو جواز السفر أو عقد الازدياد الحالي"
+ ],
+ "prc.tpl.identity.3": [
+  "Proof of address",
+  "Justificatif de domicile",
+  "إثبات السكن"
+ ],
+ "prc.tpl.identity.4": [
+  "Completed application form",
+  "Formulaire de demande rempli",
+  "استمارة الطلب مملوءة"
+ ],
+ "prc.tpl.identity.5": [
+  "Fee receipt",
+  "Reçu des frais",
+  "وصل الرسوم"
+ ],
+ "prc.tpl.civil.1": [
+  "ID card or family record book",
+  "Carte d'identité ou livret de famille",
+  "بطاقة الهوية أو دفتر الحالة المدنية"
+ ],
+ "prc.tpl.civil.2": [
+  "Completed application form",
+  "Formulaire de demande rempli",
+  "استمارة الطلب مملوءة"
+ ],
+ "prc.tpl.civil.3": [
+  "Supporting documents requested by the office",
+  "Pièces justificatives demandées par le bureau",
+  "الوثائق الداعمة التي يطلبها المكتب"
+ ],
+ "prc.tpl.civil.4": [
+  "Fee receipt, if any",
+  "Reçu des frais, s'il y en a",
+  "وصل الرسوم إن وجد"
+ ],
+ "prc.tpl.civil.5": [
+  "Collect the document",
+  "Retirer le document",
+  "سحب الوثيقة"
+ ],
+ "prc.tpl.residence.1": [
+  "ID card",
+  "Carte d'identité",
+  "بطاقة الهوية"
+ ],
+ "prc.tpl.residence.2": [
+  "Proof of address (utility bill or lease)",
+  "Justificatif de domicile (facture ou bail)",
+  "إثبات السكن (فاتورة أو عقد كراء)"
+ ],
+ "prc.tpl.residence.3": [
+  "Completed application form",
+  "Formulaire de demande rempli",
+  "استمارة الطلب مملوءة"
+ ],
+ "prc.tpl.residence.4": [
+  "Visit the local administration office",
+  "Se rendre au bureau de l'administration locale",
+  "التوجه إلى مكتب الإدارة المحلية"
+ ],
+ "prc.tpl.residence.5": [
+  "Collect the certificate",
+  "Retirer l'attestation",
+  "سحب الشهادة"
+ ],
+ "prc.tpl.tax.1": [
+  "Tax identification number",
+  "Numéro d'identification fiscale",
+  "رقم التعريف الضريبي"
+ ],
+ "prc.tpl.tax.2": [
+  "Income documents",
+  "Justificatifs de revenus",
+  "وثائق الدخل"
+ ],
+ "prc.tpl.tax.3": [
+  "Receipts and supporting documents",
+  "Reçus et pièces justificatives",
+  "الوصولات والوثائق الداعمة"
+ ],
+ "prc.tpl.tax.4": [
+  "File the declaration",
+  "Déposer la déclaration",
+  "إيداع التصريح"
+ ],
+ "prc.tpl.tax.5": [
+  "Keep the filing receipt",
+  "Conserver le récépissé",
+  "الاحتفاظ بوصل الإيداع"
+ ],
+ "prc.tpl.business.1": [
+  "Identity documents of the owner",
+  "Pièces d'identité du dirigeant",
+  "وثائق هوية المسير"
+ ],
+ "prc.tpl.business.2": [
+  "Business name certificate",
+  "Certificat de dénomination",
+  "شهادة الاسم التجاري"
+ ],
+ "prc.tpl.business.3": [
+  "Proof of business premises",
+  "Justificatif du local professionnel",
+  "إثبات المحل المهني"
+ ],
+ "prc.tpl.business.4": [
+  "Registration form",
+  "Formulaire d'immatriculation",
+  "استمارة التسجيل"
+ ],
+ "prc.tpl.business.5": [
+  "Registration fees",
+  "Frais d'immatriculation",
+  "رسوم التسجيل"
+ ],
+ "prc.tpl.property.1": [
+  "Title deed or purchase contract",
+  "Titre foncier ou contrat d'achat",
+  "الرسم العقاري أو عقد الشراء"
+ ],
+ "prc.tpl.property.2": [
+  "Owner's ID card",
+  "Carte d'identité du propriétaire",
+  "بطاقة هوية المالك"
+ ],
+ "prc.tpl.property.3": [
+  "Property tax receipts",
+  "Quittances de taxes",
+  "وصولات الضرائب"
+ ],
+ "prc.tpl.property.4": [
+  "Co-ownership (syndic) certificate",
+  "Attestation du syndic",
+  "شهادة السانديك"
+ ],
+ "prc.tpl.property.5": [
+  "Notary documents",
+  "Documents du notaire",
+  "وثائق الموثق"
+ ],
+ "pay.title": [
+  "Pi payments",
+  "Paiements Pi",
+  "أداءات Pi"
+ ],
+ "pay.subtitle": [
+  "History of the payments you made with Pi in this app.",
+  "Historique des paiements effectués avec Pi dans cette application.",
+  "سجل الأداءات التي قمت بها بـ Pi في هذا التطبيق."
+ ],
+ "pay.total": [
+  "Total paid",
+  "Total payé",
+  "المجموع المؤدى"
+ ],
+ "pay.empty": [
+  "No payment yet.",
+  "Aucun paiement pour le moment.",
+  "لا توجد أداءات بعد."
+ ],
+ "pay.status.completed": [
+  "Completed",
+  "Terminé",
+  "منجز"
+ ],
+ "pay.status.approved": [
+  "Pending",
+  "En attente",
+  "قيد الانتظار"
+ ],
+ "pay.status.cancelled": [
+  "Cancelled",
+  "Annulé",
+  "ملغى"
+ ],
+ "pay.soonTitle": [
+  "Bill payment",
+  "Paiement de factures",
+  "أداء الفواتير"
+ ],
+ "pay.soonBody": [
+  "Paying electricity, water or telecom bills needs agreements with the providers. It is not available yet.",
+  "Payer l'électricité, l'eau ou le téléphone nécessite des accords avec les fournisseurs. Ce n'est pas encore disponible.",
+  "يتطلب أداء فواتير الكهرباء والماء والاتصالات اتفاقيات مع المزودين. غير متاح بعد."
+ ],
+ "pay.syndicHint": [
+  "Syndic fees are managed in the Syndic service.",
+  "Les charges de syndic se gèrent dans le service Syndic.",
+  "تُدار واجبات السانديك في خدمة السانديك."
+ ],
+ "pay.txid": ["Tx {id}","Tx {id}","معاملة {id}"],
 }

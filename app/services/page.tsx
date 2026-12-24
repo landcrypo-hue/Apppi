@@ -12,13 +12,13 @@ import { useI18n } from "@/contexts/i18n-context"
 const SERVICES = [
   { key: "syndic", href: "/services/syndic", icon: Building2, status: "live" },
   { key: "notifications", href: "/notifications", icon: Bell, status: "live" },
-  { key: "documents", href: "/services/documents", icon: FileText, status: "soon" },
+  { key: "documents", href: "/services/documents", icon: FileText, status: "live" },
   { key: "scanner", href: "/services/scanner", icon: ScanLine, status: "live" },
   { key: "identity", href: "/services/identity", icon: IdCard, status: "live" },
   { key: "company", href: "/services/company-lookup", icon: Search, status: "soon" },
   { key: "verification", href: "/services/verification", icon: ShieldCheck, status: "soon" },
-  { key: "payments", href: "/services/payments", icon: Wallet, status: "soon" },
-  { key: "support", href: "/services/support", icon: LifeBuoy, status: "soon" },
+  { key: "payments", href: "/services/payments", icon: Wallet, status: "live" },
+  { key: "support", href: "/services/support", icon: LifeBuoy, status: "live" },
 ] as const
 
 export default function ServicesPage() {

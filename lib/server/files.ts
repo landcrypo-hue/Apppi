@@ -3,6 +3,9 @@ import { HttpError } from "@/lib/server/errors"
 import type { PiUserInfo } from "@/lib/server/pi-api"
 
 export const ALLOWED_MIME = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const
+export const VIDEO_MIME = ["video/mp4", "video/webm", "video/quicktime"] as const
+export const MAX_VIDEO_BYTES = 15 * 1024 * 1024
+export const PART_CHARS = 600_000
 export const MAX_BASE64_CHARS = 6_000_000 // ~4.5 MB file
 export const MAX_USER_BYTES = 100 * 1024 * 1024
 const CHUNK_CHARS = 600_000 // stays far below D1's 2 MB row limit
@@ -27,6 +30,8 @@ function magicMatches(mime: string, b: Uint8Array): boolean {
   if (mime === "image/png") return eq([0x89, 0x50, 0x4e, 0x47])
   if (mime === "image/webp") return eq([0x52, 0x49, 0x46, 0x46]) && eq([0x57, 0x45, 0x42, 0x50], 8)
   if (mime === "application/pdf") return eq([0x25, 0x50, 0x44, 0x46])
+  if (mime === "video/mp4" || mime === "video/quicktime") return eq([0x66, 0x74, 0x79, 0x70], 4) // "ftyp"
+  if (mime === "video/webm") return eq([0x1a, 0x45, 0xdf, 0xa3])
   return false
 }
 
@@ -95,3 +100,59 @@ export async function readFile(db: D1DatabaseLike, fileId: string): Promise<{ na
 }
 
 export { bytesToB64 }
+
+// Large files (videos) arrive in parts of at most PART_CHARS base64 characters, then are assembled.
+// Parts are staged in upload_parts so a half-finished upload never creates a readable file.
+export async function uploadPart(db: D1DatabaseLike, user: PiUserInfo, input: Record<string, unknown>): Promise<{ ok: true }> {
+  const uploadId = typeof input.upload_id === "string" ? input.upload_id : ""
+  if (!/^[0-9a-f-]{36}$/.test(uploadId)) throw new HttpError(400, "Invalid upload")
+  const idx = Number(input.idx)
+  const maxParts = Math.ceil((MAX_VIDEO_BYTES * 4) / 3 / PART_CHARS) + 1
+  if (!Number.isInteger(idx) || idx < 0 || idx >= maxParts) throw new HttpError(400, "Invalid part")
+  const data = typeof input.data === "string" ? input.data : ""
+  if (!data || data.length > PART_CHARS) throw new HttpError(413, "Part too large")
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new HttpError(400, "Invalid file data")
+  const owner = await db.prepare("SELECT owner_uid FROM upload_parts WHERE upload_id = ? LIMIT 1").bind(uploadId).first<{ owner_uid: string }>()
+  if (owner && owner.owner_uid !== user.uid) throw new HttpError(403, "Invalid upload")
+  await db.prepare("DELETE FROM upload_parts WHERE created_at < datetime('now', '-1 day')").run()
+  await db.prepare("INSERT OR REPLACE INTO upload_parts (upload_id, idx, data, owner_uid) VALUES (?, ?, ?, ?)").bind(uploadId, idx, data, user.uid).run()
+  return { ok: true }
+}
+
+export async function finishUpload(db: D1DatabaseLike, user: PiUserInfo, input: Record<string, unknown>): Promise<{ id: string; name: string; mime: string; size: number }> {
+  const uploadId = typeof input.upload_id === "string" ? input.upload_id : ""
+  if (!/^[0-9a-f-]{36}$/.test(uploadId)) throw new HttpError(400, "Invalid upload")
+  const name = typeof input.name === "string" ? input.name.trim().slice(0, 120) : ""
+  if (!name) throw new HttpError(400, "Invalid name")
+  const mime = typeof input.mime === "string" ? input.mime : ""
+  if (!(VIDEO_MIME as readonly string[]).includes(mime)) throw new HttpError(400, "Video type not allowed (MP4, WebM or MOV)")
+  const parts = (await db.prepare("SELECT idx, data FROM upload_parts WHERE upload_id = ? AND owner_uid = ? ORDER BY idx").bind(uploadId, user.uid).all<{ idx: number; data: string }>()).results ?? []
+  if (!parts.length) throw new HttpError(400, "Nothing uploaded")
+  let size = 0
+  parts.forEach((p, i) => {
+    if (p.idx !== i) throw new HttpError(400, "Upload incomplete")
+    const last = i === parts.length - 1
+    if (p.data.length % 4 !== 0 || (!last && p.data.includes("="))) throw new HttpError(400, "Invalid file data")
+    size += (p.data.length * 3) / 4 - (p.data.endsWith("==") ? 2 : p.data.endsWith("=") ? 1 : 0)
+  })
+  const expected = Number(input.size)
+  if (Number.isFinite(expected) && expected > 0 && expected !== size) throw new HttpError(400, "Upload incomplete")
+  if (size > MAX_VIDEO_BYTES) throw new HttpError(413, "Video too large (max 15 MB)")
+  if (!magicMatches(mime, b64ToBytes(parts[0].data.slice(0, 16)))) throw new HttpError(400, "File content does not match its type")
+  const used = await db.prepare("SELECT COALESCE(SUM(size), 0) AS total FROM files WHERE owner_uid = ?").bind(user.uid).first<{ total: number }>()
+  if ((used?.total ?? 0) + size > MAX_USER_BYTES) throw new HttpError(413, "Storage quota reached (100 MB)")
+  const id = crypto.randomUUID()
+  await db.batch([
+    db.prepare("INSERT INTO files (id, owner_uid, name, mime, size, chunks) VALUES (?, ?, ?, ?, ?, ?)").bind(id, user.uid, name, mime, size, parts.length),
+    db.prepare("INSERT INTO file_chunks (file_id, idx, data) SELECT ?, idx, data FROM upload_parts WHERE upload_id = ? AND owner_uid = ?").bind(id, uploadId, user.uid),
+    db.prepare("DELETE FROM upload_parts WHERE upload_id = ? AND owner_uid = ?").bind(uploadId, user.uid),
+  ])
+  return { id, name, mime, size }
+}
+
+export async function deleteFile(db: D1DatabaseLike, uid: string, fileId: string): Promise<void> {
+  await db.batch([
+    db.prepare("DELETE FROM file_chunks WHERE file_id IN (SELECT id FROM files WHERE id = ? AND owner_uid = ?)").bind(fileId, uid),
+    db.prepare("DELETE FROM files WHERE id = ? AND owner_uid = ?").bind(fileId, uid),
+  ])
+}

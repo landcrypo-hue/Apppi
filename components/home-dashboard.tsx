@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Bell, Building2, ChevronRight, LayoutGrid, User } from "lucide-react"
+import { Bell, Building2, ChevronRight, KeyRound, LayoutGrid, ScanLine, User } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -23,6 +23,8 @@ function Tiles() {
   }, [])
   const tiles = [
     { href: "/services/syndic", icon: Building2, label: t("nav.syndic"), hint: t("home.syndicHint") },
+    { href: "/services/rentals", icon: KeyRound, label: t("svc.rentals"), hint: t("svc.rentals.desc") },
+    { href: "/services/scanner", icon: ScanLine, label: t("svc.scanner"), hint: t("svc.scanner.desc") },
     { href: "/notifications", icon: Bell, label: t("nav.notifications"), hint: unread ? t("home.unread", { n: unread }) : t("home.allRead") },
     { href: "/services", icon: LayoutGrid, label: t("nav.services"), hint: t("home.servicesHint") },
     { href: "/profile", icon: User, label: t("nav.profile"), hint: t("home.profileHint") },
@@ -106,6 +108,32 @@ function MyResidences() {
   )
 }
 
+function MyRentals() {
+  const router = useRouter()
+  const { t, money } = useI18n()
+  const [data, setData] = useState<{ properties: Array<{ id: string; overdue_count: number }>; totals: Record<string, { due: number; paid: number; overdue: number }> } | null>(null)
+  useEffect(() => {
+    api("/api/rentals/overview").then(setData).catch(() => {})
+  }, [])
+  if (!data || data.properties.length === 0) return null
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold">{t("rent.title")}</h2>
+        <Button variant="ghost" size="sm" onClick={() => router.push("/services/rentals")}>{t("common.seeAll")}</Button>
+      </div>
+      {Object.entries(data.totals).map(([cur, x]) => (
+        <Card key={cur} className="cursor-pointer" onClick={() => router.push("/services/rentals")}>
+          <CardContent className="space-y-1 p-4 text-sm">
+            <div className="flex justify-between gap-3"><span className="text-muted-foreground">{t("rent.thisMonth")} · {t("rent.collected")}</span><span className="font-semibold tabular-nums">{money(x.paid, cur)} / {money(x.due, cur)}</span></div>
+            {x.overdue > 0 && <div className="flex justify-between gap-3"><span className="text-destructive">{t("rent.late")}</span><span className="font-semibold tabular-nums text-destructive">{money(x.overdue, cur)}</span></div>}
+          </CardContent>
+        </Card>
+      ))}
+    </section>
+  )
+}
+
 export function HomeDashboard() {
   const { t } = useI18n()
   const { userData } = usePiAuth()
@@ -118,6 +146,7 @@ export function HomeDashboard() {
       <RequireAuth>
         <Tiles />
         <MyResidences />
+        <MyRentals />
       </RequireAuth>
     </div>
   )

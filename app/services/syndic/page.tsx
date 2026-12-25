@@ -19,7 +19,7 @@ function ResidenceList() {
   const list = useLoad(() => api<{ residences: Row[] }>("/api/syndic/residences"), [])
   const { busy, err, run } = useBusy()
   const [show, setShow] = useState(false)
-  const [f, setF] = useState({ name: "", address: "", city: "", floors: "0" })
+  const [f, setF] = useState({ name: "", address: "", city: "", floors: "0", currency: "MAD" })
   const create = () =>
     run(async () => {
       const r = await api<{ residence: { id: string } }>("/api/syndic/residences", { method: "POST", body: { ...f, address: f.address || undefined, city: f.city || undefined } })
@@ -42,6 +42,7 @@ function ResidenceList() {
             <Field label={t("syn.city")}><input className={inputCls} value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></Field>
             <Field label={t("syn.floors")}><input className={inputCls} inputMode="numeric" value={f.floors} onChange={(e) => setF({ ...f, floors: e.target.value })} /></Field>
           </div>
+          <Field label={t("syn.currency")}><select className={inputCls} value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}>{["MAD", "EUR", "USD"].map((c) => <option key={c}>{c}</option>)}</select></Field>
           <ErrorNote message={err} />
           <div className="grid grid-cols-2 gap-2">
             <Button variant="outline" onClick={() => setShow(false)}>{t("common.cancel")}</Button>

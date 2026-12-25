@@ -8,7 +8,7 @@ import { useI18n } from "@/contexts/i18n-context"
 import { uploadFile } from "@/lib/api-client"
 
 export type Row = Record<string, any>
-export interface TabProps { rid: string; role: string; currency: string; reloadKey?: number }
+export interface TabProps { rid: string; role: string; currency: string; reloadKey?: number; reloadResidence?: () => void }
 
 export const inputCls =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"

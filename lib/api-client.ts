@@ -68,18 +68,36 @@ export async function uploadFile(file: File): Promise<{ id: string; name: string
   return res.file
 }
 
-// Downloads a protected file (needs the Authorization header, so a plain link cannot be used).
-export async function openFile(id: string, name = "file"): Promise<void> {
+export const MAX_VIDEO_BYTES = 15 * 1024 * 1024
+const PART_BYTES = 450_000 // multiple of 3 so each base64 part decodes on its own (<= 600000 chars)
+
+function toBase64(bytes: Uint8Array): string {
+  let bin = ""
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
+
+// Uploads a video in small parts (one request each) so large files never hit request or row limits.
+export async function uploadVideo(file: File, onProgress?: (pct: number) => void): Promise<{ id: string; name: string; mime: string; size: number }> {
+  const mime = ["video/mp4", "video/webm", "video/quicktime"].includes(file.type) ? file.type : /\.webm$/i.test(file.name) ? "video/webm" : /\.mov$/i.test(file.name) ? "video/quicktime" : "video/mp4"
+  if (file.size > MAX_VIDEO_BYTES) throw new Error("FILE_TOO_LARGE")
+  const uploadId = crypto.randomUUID()
+  const total = Math.ceil(file.size / PART_BYTES)
+  for (let i = 0; i < total; i++) {
+    const buf = new Uint8Array(await file.slice(i * PART_BYTES, (i + 1) * PART_BYTES).arrayBuffer())
+    await api("/api/files/upload", { method: "POST", body: { action: "part", upload_id: uploadId, idx: i, data: toBase64(buf) } })
+    onProgress?.(Math.round(((i + 1) / total) * 100))
+  }
+  const res = await api<{ file: { id: string; name: string; mime: string; size: number } }>("/api/files/upload", {
+    method: "POST",
+    body: { action: "finish", upload_id: uploadId, name: file.name || "video.mp4", mime, size: file.size },
+  })
+  return res.file
+}
+
+// Fetches a protected stored file (needs the Authorization header, so a plain link cannot be used).
+export async function fetchStoredFile(id: string): Promise<{ bytes: Uint8Array; mime: string }> {
   const res = await fetch(`/api/files/${encodeURIComponent(id)}`, { headers: authHeaders() })
   if (!res.ok) throw new Error(`Download failed (${res.status})`)
-  const blob = await res.blob()
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement("a")
-  a.href = url
-  a.download = name
-  a.target = "_blank"
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  return { bytes: new Uint8Array(await res.arrayBuffer()), mime: (res.headers.get("content-type") || "application/octet-stream").split(";")[0] }
 }

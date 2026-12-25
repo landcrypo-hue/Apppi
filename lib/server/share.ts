@@ -1,6 +1,6 @@
 import type { D1DatabaseLike } from "@/lib/server/cloudflare"
 import { HttpError } from "@/lib/server/errors"
-import { readFile, saveFile } from "@/lib/server/files"
+import { canReadFile, readFile, saveFile } from "@/lib/server/files"
 import type { PiUserInfo } from "@/lib/server/pi-api"
 
 const TTL_MINUTES = 10
@@ -29,9 +29,20 @@ export async function createShare(db: D1DatabaseLike, user: PiUserInfo, input: R
     .bind(user.uid)
     .first<{ n: number }>()
   if ((active?.n ?? 0) >= MAX_ACTIVE) throw new HttpError(429, "Too many active links. Wait a few minutes.")
-  const file = await saveFile(db, user, input)
+  let fileId: string
+  if (typeof input.file_id === "string") {
+    // Share an already stored file (e.g. a syndic attachment or a video): the link serves a private copy that expires with it.
+    if (!/^[0-9a-f-]{36}$/.test(input.file_id) || !(await canReadFile(db, user, input.file_id))) throw new HttpError(404, "File not found")
+    fileId = crypto.randomUUID()
+    await db.batch([
+      db.prepare("INSERT INTO files (id, owner_uid, name, mime, size, chunks) SELECT ?, ?, name, mime, size, chunks FROM files WHERE id = ?").bind(fileId, user.uid, input.file_id),
+      db.prepare("INSERT INTO file_chunks (file_id, idx, data) SELECT ?, idx, data FROM file_chunks WHERE file_id = ?").bind(fileId, input.file_id),
+    ])
+  } else {
+    fileId = (await saveFile(db, user, input)).id
+  }
   const t = token()
-  await db.prepare(`INSERT INTO file_shares (token, file_id, expires_at) VALUES (?, ?, datetime('now', '+${TTL_MINUTES} minutes'))`).bind(t, file.id).run()
+  await db.prepare(`INSERT INTO file_shares (token, file_id, expires_at) VALUES (?, ?, datetime('now', '+${TTL_MINUTES} minutes'))`).bind(t, fileId).run()
   return { token: t, expiresInMinutes: TTL_MINUTES }
 }
 

@@ -1,7 +1,7 @@
 "use client"
 
-import { useState } from "react"
-import { ArrowLeft, Bell, ChevronRight, Home, Loader2, Plus, Receipt, Trash2 } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { ArrowLeft, Bell, Camera, ChevronRight, Film, Home, Loader2, Plus, Receipt, Trash2 } from "lucide-react"
 import { Header } from "@/components/header"
 import { BottomNav } from "@/components/bottom-nav"
 import { RequireAuth } from "@/components/require-auth"
@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { useI18n } from "@/contexts/i18n-context"
-import { api } from "@/lib/api-client"
+import { MAX_VIDEO_BYTES, api, fetchStoredFile, uploadFile, uploadVideo } from "@/lib/api-client"
 import { createPiPayment } from "@/lib/pi-sdk"
 import { buildReceiptPdf } from "@/lib/receipt-pdf"
 
@@ -69,10 +69,10 @@ function Home_({ go }: { go: (v: View) => void }) {
             <Card key={cur}>
               <CardContent className="space-y-2 p-4">
                 <p className="text-xs font-medium text-muted-foreground">{t("rent.thisMonth")} · {cur}</p>
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div><p className="text-xs text-muted-foreground">{t("rent.expected")}</p><p className="font-semibold">{money(x.due, cur)}</p></div>
-                  <div><p className="text-xs text-muted-foreground">{t("rent.collected")}</p><p className="font-semibold text-green-600">{money(x.paid, cur)}</p></div>
-                  <div><p className="text-xs text-muted-foreground">{t("rent.late")}</p><p className="font-semibold text-destructive">{money(x.overdue, cur)}</p></div>
+                <div className="divide-y text-sm">
+                  <div className="flex items-center justify-between gap-3 py-2"><span className="text-muted-foreground">{t("rent.expected")}</span><span className="font-semibold tabular-nums">{money(x.due, cur)}</span></div>
+                  <div className="flex items-center justify-between gap-3 py-2"><span className="text-muted-foreground">{t("rent.collected")}</span><span className="font-semibold tabular-nums text-green-600">{money(x.paid, cur)}</span></div>
+                  <div className="flex items-center justify-between gap-3 py-2"><span className="text-muted-foreground">{t("rent.late")}</span><span className="font-semibold tabular-nums text-destructive">{money(x.overdue, cur)}</span></div>
                 </div>
               </CardContent>
             </Card>
@@ -165,6 +165,7 @@ function PropertyView({ id, go }: { id: string; go: (v: View) => void }) {
           {adding ? <LeaseForm propId={id} onDone={() => { setAdding(false); reload() }} onCancel={() => setAdding(false)} /> : (
             <Button className="w-full" onClick={() => setAdding(true)}><Plus className="me-1 h-4 w-4" />{t("rent.addLease")}</Button>
           )}
+          <MediaSection propertyId={id} media={data.media ?? []} onChanged={reload} />
           <ErrorNote message={err} />
           <Button variant="outline" className="w-full text-destructive" onClick={async () => {
             if (await ask({ title: t("rent.deleteProp"), message: t("rent.deleteMsg"), danger: true, confirmLabel: t("common.delete") }))
@@ -372,5 +373,150 @@ function PaymentForm({ lease, row, onDone, onCancel }: { lease: Row; row: Row; o
         </div>
       </CardContent>
     </Card>
+  )
+}
+
+const MEDIA_CATS = ["general", "entry", "exit", "damage"]
+
+function Thumb({ m, onOpen }: { m: Row; onOpen: () => void }) {
+  const [src, setSrc] = useState("")
+  useEffect(() => {
+    if (m.kind !== "photo") return
+    let url = ""
+    let dead = false
+    fetchStoredFile(m.file_id)
+      .then((f) => {
+        if (dead) return
+        url = URL.createObjectURL(new Blob([f.bytes.slice().buffer as ArrayBuffer], { type: f.mime }))
+        setSrc(url)
+      })
+      .catch(() => {})
+    return () => {
+      dead = true
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [m.file_id, m.kind])
+  return (
+    <button type="button" onClick={onOpen} className="relative aspect-square overflow-hidden rounded-lg border bg-muted">
+      {m.kind === "video" ? (
+        <span className="flex h-full w-full items-center justify-center text-muted-foreground"><Film className="h-8 w-8" /></span>
+      ) : src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt={m.caption || m.name} className="h-full w-full object-cover" />
+      ) : (
+        <span className="flex h-full w-full items-center justify-center"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></span>
+      )}
+    </button>
+  )
+}
+
+function MediaSection({ propertyId, media, onChanged }: { propertyId: string; media: Row[]; onChanged: () => void }) {
+  const { t } = useI18n()
+  const ask = useConfirm()
+  const photoRef = useRef<HTMLInputElement>(null)
+  const videoRef = useRef<HTMLInputElement>(null)
+  const [category, setCategory] = useState("general")
+  const [caption, setCaption] = useState("")
+  const [progress, setProgress] = useState<number | null>(null)
+  const [err, setErr] = useState("")
+  const [view, setView] = useState<{ m: Row; bytes: Uint8Array; mime: string } | null>(null)
+  const [filter, setFilter] = useState("all")
+  const shown = filter === "all" ? media : media.filter((m) => m.category === filter)
+
+  const attach = async (fileId: string) => {
+    await api(`/api/rentals/properties/${propertyId}/media`, { method: "POST", body: { file_id: fileId, category, caption: caption || undefined } })
+    setCaption("")
+    onChanged()
+  }
+  const onPhoto = async (f: File | undefined) => {
+    if (!f) return
+    setErr("")
+    setProgress(0)
+    try {
+      await attach((await uploadFile(f)).id)
+    } catch (e) {
+      setErr((e as Error).message === "FILE_TOO_LARGE" ? t("file.tooLarge") : (e as Error).message)
+    } finally {
+      setProgress(null)
+      if (photoRef.current) photoRef.current.value = ""
+    }
+  }
+  const onVideo = async (f: File | undefined) => {
+    if (!f) return
+    setErr("")
+    if (f.size > MAX_VIDEO_BYTES) return setErr(t("rent.videoTooLarge"))
+    setProgress(0)
+    try {
+      await attach((await uploadVideo(f, setProgress)).id)
+    } catch (e) {
+      setErr((e as Error).message === "FILE_TOO_LARGE" ? t("rent.videoTooLarge") : (e as Error).message)
+    } finally {
+      setProgress(null)
+      if (videoRef.current) videoRef.current.value = ""
+    }
+  }
+  const open = async (m: Row) => {
+    setErr("")
+    try {
+      const f = await fetchStoredFile(m.file_id)
+      setView({ m, bytes: f.bytes, mime: f.mime })
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+  }
+  const remove = async (m: Row) => {
+    if (!(await ask({ title: t("rent.deleteMedia"), message: t("rent.deleteMsg"), danger: true, confirmLabel: t("common.delete") }))) return
+    setView(null)
+    try {
+      await api(`/api/rentals/media/${m.id}`, { method: "DELETE" })
+      onChanged()
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <h2 className="font-semibold">{t("rent.media")}</h2>
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <div className="grid grid-cols-2 gap-2">
+            <Field label={t("rent.mediaCat")}><select className={inputCls} value={category} onChange={(e) => setCategory(e.target.value)}>{MEDIA_CATS.map((c) => <option key={c} value={c}>{t("rent.mediaCat." + c)}</option>)}</select></Field>
+            <Field label={t("rent.mediaCaption")}><input className={inputCls} maxLength={120} value={caption} onChange={(e) => setCaption(e.target.value)} /></Field>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="outline" className="h-auto whitespace-normal py-3" disabled={progress !== null} onClick={() => photoRef.current?.click()}><Camera className="me-2 h-4 w-4 shrink-0" />{t("rent.addPhoto")}</Button>
+            <Button variant="outline" className="h-auto whitespace-normal py-3" disabled={progress !== null} onClick={() => videoRef.current?.click()}><Film className="me-2 h-4 w-4 shrink-0" />{t("rent.addVideo")}</Button>
+          </div>
+          <input ref={photoRef} type="file" accept="image/*" hidden onChange={(e) => onPhoto(e.target.files?.[0])} />
+          <input ref={videoRef} type="file" accept="video/*" hidden onChange={(e) => onVideo(e.target.files?.[0])} />
+          <p className="text-xs text-muted-foreground">{t("rent.videoLimit")}</p>
+          {progress !== null && <p className="text-sm">{t("rent.uploading", { n: progress })}</p>}
+          <ErrorNote message={err} />
+        </CardContent>
+      </Card>
+      {media.length > 0 && (
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {["all", ...MEDIA_CATS].map((c) => (
+            <Button key={c} size="sm" variant={filter === c ? "default" : "outline"} onClick={() => setFilter(c)}>{c === "all" ? t("rent.filterAll") : t("rent.mediaCat." + c)}</Button>
+          ))}
+        </div>
+      )}
+      {media.length === 0 ? <Empty text={t("rent.mediaNone")} /> : (
+        <div className="grid grid-cols-3 gap-2">
+          {shown.map((m) => <Thumb key={m.id} m={m} onOpen={() => open(m)} />)}
+        </div>
+      )}
+      {view && (
+        <DocViewer
+          title={view.m.caption || `${t("rent.mediaCat." + view.m.category)} · ${view.m.name}`}
+          mime={view.mime}
+          bytes={view.bytes}
+          fileId={view.m.file_id}
+          onClose={() => setView(null)}
+          actions={<Button variant="outline" className="w-full text-destructive" onClick={() => remove(view.m)}><Trash2 className="me-2 h-4 w-4" />{t("rent.deleteMedia")}</Button>}
+        />
+      )}
+    </div>
   )
 }

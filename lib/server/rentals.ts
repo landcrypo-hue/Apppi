@@ -1,6 +1,7 @@
 import type { D1DatabaseLike } from "@/lib/server/cloudflare"
 import { SERVICE_PRICES } from "@/lib/server/catalog"
 import { HttpError } from "@/lib/server/errors"
+import { deleteFile } from "@/lib/server/files"
 import { dispatch, route, type Ctx, type Route, type Row } from "@/lib/server/phase4"
 import { optDate, optStr, reqDate, reqEnum, reqId, reqInt, reqMoney, reqStr } from "@/lib/server/validate"
 
@@ -11,6 +12,8 @@ export const FREE_RECEIPTS = 2
 const MAX_PROPERTIES = 30
 const MAX_LEASES = 100
 const MAX_PERIODS = 60
+const MAX_MEDIA = 40
+export const MEDIA_CATEGORIES = ["general", "entry", "exit", "damage"] as const
 
 const todayStr = () => new Date().toISOString().slice(0, 10)
 const monthOf = (d: string) => d.slice(0, 7)
@@ -174,7 +177,8 @@ const routes: Route[] = [
     const property = await ownProperty(c, reqId(c.p.id, "id"))
     const leases = (await c.db.prepare("SELECT * FROM rental_leases WHERE property_id = ? ORDER BY status, start_date DESC").bind(property.id).all<Row>()).results ?? []
     const pm = await paidMap(c.db, leases.map((l) => l.id))
-    return { property, leases: leases.map((l) => ({ ...l, ...summarize(l, pm.get(l.id)) })) }
+    const media = (await c.db.prepare("SELECT m.id, m.file_id, m.kind, m.category, m.caption, m.created_at, f.name, f.mime, f.size FROM rental_media m JOIN files f ON f.id = m.file_id WHERE m.property_id = ? ORDER BY m.created_at DESC").bind(property.id).all<Row>()).results ?? []
+    return { property, leases: leases.map((l) => ({ ...l, ...summarize(l, pm.get(l.id)) })), media }
   }),
 
   route("PATCH", "/properties/:id", 200, async (c) => {
@@ -191,7 +195,34 @@ const routes: Route[] = [
     const p = await ownProperty(c, reqId(c.p.id, "id"))
     const n = await c.db.prepare("SELECT COUNT(*) AS n FROM rental_leases WHERE property_id = ?").bind(p.id).first<{ n: number }>()
     if ((n?.n ?? 0) > 0) throw new HttpError(409, "Delete or end its leases first")
-    await c.db.prepare("DELETE FROM rental_properties WHERE id = ?").bind(p.id).run()
+    const files = (await c.db.prepare("SELECT file_id FROM rental_media WHERE property_id = ?").bind(p.id).all<{ file_id: string }>()).results ?? []
+    for (const f of files) await deleteFile(c.db, c.user.uid, f.file_id)
+    await c.db.batch([c.db.prepare("DELETE FROM rental_media WHERE property_id = ?").bind(p.id), c.db.prepare("DELETE FROM rental_properties WHERE id = ?").bind(p.id)])
+    return { ok: true }
+  }),
+
+  route("POST", "/properties/:id/media", 201, async (c) => {
+    const p = await ownProperty(c, reqId(c.p.id, "id"))
+    const fileId = reqId(c.body.file_id, "file_id")
+    const f = await c.db.prepare("SELECT mime FROM files WHERE id = ? AND owner_uid = ?").bind(fileId, c.user.uid).first<{ mime: string }>()
+    if (!f) throw new HttpError(400, "Invalid file: upload it first")
+    const kind = f.mime.startsWith("video/") ? "video" : f.mime.startsWith("image/") ? "photo" : null
+    if (!kind) throw new HttpError(400, "Only photos and videos can be attached")
+    const category = reqEnum(c.body.category ?? "general", "category", MEDIA_CATEGORIES)
+    const n = await c.db.prepare("SELECT COUNT(*) AS n FROM rental_media WHERE property_id = ?").bind(p.id).first<{ n: number }>()
+    if ((n?.n ?? 0) >= MAX_MEDIA) throw new HttpError(429, `Limit of ${MAX_MEDIA} photos/videos per property reached`)
+    const dup = await c.db.prepare("SELECT 1 AS ok FROM rental_media WHERE file_id = ?").bind(fileId).first()
+    if (dup) throw new HttpError(409, "This file is already attached")
+    const id = crypto.randomUUID()
+    await c.db.prepare("INSERT INTO rental_media (id, property_id, owner_uid, file_id, kind, category, caption) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, p.id, c.user.uid, fileId, kind, category, optStr(c.body.caption, "caption", 120)).run()
+    return { id }
+  }),
+
+  route("DELETE", "/media/:id", 200, async (c) => {
+    const m = await c.db.prepare("SELECT * FROM rental_media WHERE id = ? AND owner_uid = ?").bind(reqId(c.p.id, "id"), c.user.uid).first<Row>()
+    if (!m) throw new HttpError(404, "Media not found")
+    await c.db.prepare("DELETE FROM rental_media WHERE id = ?").bind(m.id).run()
+    await deleteFile(c.db, c.user.uid, m.file_id)
     return { ok: true }
   }),
 

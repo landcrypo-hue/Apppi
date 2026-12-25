@@ -7,6 +7,7 @@ import { Header } from "@/components/header"
 import { BottomNav } from "@/components/bottom-nav"
 import { RequireAuth } from "@/components/require-auth"
 import { ErrorNote, Loading, useLoad, type Row } from "@/components/syndic/common"
+import { SubscriptionCard } from "@/components/syndic/subscription"
 import { OverviewTab, UnitsTab, MembersTab } from "@/components/syndic/tabs-a"
 import { ChargesTab, InvoicesTab } from "@/components/syndic/tabs-b"
 import { DocumentsTab, ExpensesTab, IncidentsTab, NewsTab, SettingsTab } from "@/components/syndic/tabs-c"
@@ -34,7 +35,7 @@ function Residence({ rid }: { rid: string }) {
   const residence = r.data.residence as Row
   const tabs = role === "manager" ? MANAGER_TABS : MEMBER_TABS
   const active = tabs.includes(tab) ? tab : "overview"
-  const props = { rid, role, currency: residence.currency as string }
+  const props = { rid, role, currency: residence.currency as string, reloadResidence: r.reload }
 
   return (
     <div className="space-y-4">
@@ -45,6 +46,7 @@ function Residence({ rid }: { rid: string }) {
           <p className="truncate text-xs text-muted-foreground">{[residence.address, residence.city].filter(Boolean).join(", ")} · {t("role." + role)}</p>
         </div>
       </div>
+      {r.data.subscription && <SubscriptionCard rid={rid} role={role} sub={r.data.subscription as Row} onChanged={r.reload} />}
       <div className="-mx-4 overflow-x-auto px-4">
         <div className="flex w-max gap-2 pb-1">
           {tabs.map((k) => (

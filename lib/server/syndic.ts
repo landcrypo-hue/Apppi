@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { getDb, type D1DatabaseLike, type D1StatementLike } from "@/lib/server/cloudflare"
 import { HttpError } from "@/lib/server/errors"
 import { errorResponse, readJson } from "@/lib/server/http"
+import { SERVICE_PRICES } from "@/lib/server/catalog"
 import { allocate } from "@/lib/server/money"
 import { notify, notifyStatements } from "@/lib/server/notify"
 import { requireUser, type PiUserInfo } from "@/lib/server/pi-api"
@@ -27,6 +28,10 @@ const PRIORITIES = ["low", "normal", "urgent"] as const
 const INCIDENT_STATUS = ["open", "in_progress", "resolved"] as const
 const EXPENSE_CATS = ["water", "electricity", "elevator", "cleaning", "guard", "insurance", "repairs", "garden", "admin", "reserve", "other"] as const
 const DOC_KINDS = ["regulation", "minutes", "insurance", "contract", "invoice", "plan", "notice", "other"] as const
+
+export const TRIAL_DAYS = 30
+export const SYNDIC_PLANS = { "syndic-1m": 1, "syndic-12m": 12 } as const
+const CURRENCIES = ["MAD", "EUR", "USD"] as const
 
 const LIMITS = { residencesPerUser: 10, units: 500, members: 1000, lines: 12 }
 
@@ -88,6 +93,28 @@ async function memberUids(db: D1DatabaseLike, rid: string, exceptUid?: string): 
   return (rows.results ?? []).map((r) => r.uid).filter((u) => u !== exceptUid)
 }
 
+// ── subscription ───────────────────────────────────────────────────────────
+// Free trial of TRIAL_DAYS from creation, then one paid period per residence. Reads always work; writes need an active period.
+
+export interface SubStatus { active: boolean; until: string; trial: boolean }
+export async function subStatus(db: D1DatabaseLike, rid: string): Promise<SubStatus> {
+  const r = await db
+    .prepare(
+      `SELECT datetime(r.created_at, '+${TRIAL_DAYS} days') AS trial_until, s.active_until AS paid_until, datetime('now') AS now
+       FROM residences r LEFT JOIN syndic_subscriptions s ON s.residence_id = r.id WHERE r.id = ?`,
+    )
+    .bind(rid)
+    .first<{ trial_until: string; paid_until: string | null; now: string }>()
+  if (!r) throw new HttpError(404, "Residence not found")
+  const paid = r.paid_until && r.paid_until > r.trial_until ? r.paid_until : null
+  const until = paid ?? r.trial_until
+  return { active: until > r.now, until, trial: !paid }
+}
+
+async function requireActive(c: Ctx, rid: string) {
+  if (!(await subStatus(c.db, rid)).active) throw new HttpError(402, "Subscription required: renew this residence to make changes")
+}
+
 // ── route table ────────────────────────────────────────────────────────────
 
 interface RouteDef { method: string; re: RegExp; keys: string[]; h: Handler; status: number }
@@ -125,7 +152,7 @@ add("POST", "/residences", async (c) => {
   const city = optStr(c.body.city, "city", 80)
   const floors = optInt(c.body.floors, "floors", 0, 100, 0)
   const cur = optStr(c.body.currency, "currency", 3) ?? "MAD"
-  if (!/^[A-Z]{3}$/.test(cur)) throw new HttpError(400, "Invalid currency")
+  if (!(CURRENCIES as readonly string[]).includes(cur)) throw new HttpError(400, "Invalid currency (MAD, EUR or USD)")
   const mine = await c.db.prepare("SELECT COUNT(*) AS n FROM residences WHERE created_by = ?").bind(c.user.uid).first<{ n: number }>()
   if ((mine?.n ?? 0) >= LIMITS.residencesPerUser) throw new HttpError(409, "Residence limit reached")
   const id = crypto.randomUUID()
@@ -148,7 +175,7 @@ add("GET", "/residences/:rid", async (c) => {
     )
     .bind(rid)
     .first<Row>()
-  return { residence: r, role: m.role, member_id: m.id, counts }
+  return { residence: r, role: m.role, member_id: m.id, counts, subscription: await subStatus(c.db, rid) }
 })
 
 add("PATCH", "/residences/:rid", async (c) => {
@@ -160,10 +187,46 @@ add("PATCH", "/residences/:rid", async (c) => {
   if (c.body.city !== undefined) { sets.push("city = ?"); vals.push(optStr(c.body.city, "city", 80)) }
   if (c.body.floors !== undefined) { sets.push("floors = ?"); vals.push(reqInt(c.body.floors, "floors", 0, 100)) }
   if (c.body.notes !== undefined) { sets.push("notes = ?"); vals.push(optStr(c.body.notes, "notes", 1000)) }
+  if (c.body.currency !== undefined) {
+    const cur = reqEnum(c.body.currency, "currency", CURRENCIES)
+    const used = await c.db.prepare("SELECT (SELECT COUNT(*) FROM charge_calls WHERE residence_id = ?1) + (SELECT COUNT(*) FROM expenses WHERE residence_id = ?1) AS n").bind(rid).first<{ n: number }>()
+    const current = await c.db.prepare("SELECT currency FROM residences WHERE id = ?").bind(rid).first<{ currency: string }>()
+    if (cur !== current?.currency && (used?.n ?? 0) > 0) throw new HttpError(409, "The currency cannot be changed once charges or expenses exist")
+    sets.push("currency = ?"); vals.push(cur)
+  }
   if (!sets.length) throw new HttpError(400, "Nothing to update")
   await c.db.prepare(`UPDATE residences SET ${sets.join(", ")} WHERE id = ?`).bind(...vals, rid).run()
   return { ok: true }
 })
+
+add("GET", "/residences/:rid/subscription", async (c) => {
+  const { m } = await need(c)
+  const st = await subStatus(c.db, c.p.rid)
+  return { subscription: st, plans: [{ id: "syndic-1m", months: 1, price: SERVICE_PRICES["syndic-1m"] }, { id: "syndic-12m", months: 12, price: SERVICE_PRICES["syndic-12m"] }], trialDays: TRIAL_DAYS, canPay: m.role === "manager" }
+})
+
+// Activates/extends the subscription after a completed Pi payment for service "syndic-1m" or "syndic-12m".
+add("POST", "/residences/:rid/subscription", async (c) => {
+  const { rid } = await need(c, true)
+  const pid = typeof c.body.pi_payment_id === "string" ? c.body.pi_payment_id : ""
+  if (!pid) throw new HttpError(402, "Payment required")
+  const pay = await c.db
+    .prepare("SELECT service_id FROM payments WHERE payment_id = ? AND uid = ? AND status = 'completed' AND service_id IN ('syndic-1m','syndic-12m') AND json_extract(metadata, '$.residenceId') = ?")
+    .bind(pid, c.user.uid, rid)
+    .first<{ service_id: keyof typeof SYNDIC_PLANS }>()
+  if (!pay) throw new HttpError(402, "No completed Pi payment found for this residence")
+  const months = SYNDIC_PLANS[pay.service_id]
+  const used = await c.db.prepare("SELECT 1 AS ok FROM syndic_subscription_payments WHERE pi_payment_id = ?").bind(pid).first()
+  if (used) throw new HttpError(409, "This payment was already applied")
+  const st = await subStatus(c.db, rid)
+  const base = st.active ? st.until : (await c.db.prepare("SELECT datetime('now') AS n").first<{ n: string }>())!.n
+  const until = (await c.db.prepare(`SELECT datetime(?, '+${months} months') AS u`).bind(base).first<{ u: string }>())!.u
+  await c.db.batch([
+    c.db.prepare("INSERT INTO syndic_subscription_payments (pi_payment_id, residence_id, uid, months) VALUES (?, ?, ?, ?)").bind(pid, rid, c.user.uid, months),
+    c.db.prepare("INSERT INTO syndic_subscriptions (residence_id, active_until) VALUES (?, ?) ON CONFLICT(residence_id) DO UPDATE SET active_until = excluded.active_until, updated_at = datetime('now')").bind(rid, until),
+  ])
+  return { subscription: { active: true, until, trial: false } }
+}, 201)
 
 add("DELETE", "/residences/:rid", async (c) => {
   const { rid } = await need(c, true)
@@ -748,7 +811,15 @@ export async function handleSyndic(request: Request): Promise<Response> {
 
     const user = await requireUser(request)
     const body = method === "POST" || method === "PATCH" ? await readJson(request) : {}
-    const data = await found.h({ db: getDb(), user, body, p, q: url.searchParams })
+    const ctx: Ctx = { db: getDb(), user, body, p, q: url.searchParams }
+    // Writes inside a residence need an active subscription (trial or paid). Reads, renewal and deletion stay open.
+    const isWrite = method !== "GET"
+    const exempt = /\/subscription$/.test(path) || (method === "DELETE" && /^\/residences\/[^/]+$/.test(path))
+    if (isWrite && p.rid && !exempt) {
+      const m = await membership(ctx, p.rid)
+      if (m) await requireActive(ctx, p.rid)
+    }
+    const data = await found.h(ctx)
     return NextResponse.json({ success: true, ...data }, { status: found.status, headers: { "Cache-Control": "no-store" } })
   } catch (error) {
     return errorResponse(error)

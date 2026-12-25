@@ -3,6 +3,9 @@
 export const SERVICE_PRICES: Record<string, number> = {
   // Rental receipts: the first FREE_RECEIPTS per account are free, then this price per receipt.
   "rent-receipt": 0.25,
+  // Syndic subscription per residence (after the free trial). 12 months = 2 months free.
+  "syndic-1m": 1,
+  "syndic-12m": 10,
 }
 
 export interface ResolvedService {

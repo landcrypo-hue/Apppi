@@ -1,29 +1,21 @@
 "use client"
 
 import { useState } from "react"
-import { Download, Trash2 } from "lucide-react"
+import { Trash2 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { useI18n } from "@/contexts/i18n-context"
 import { useConfirm } from "@/components/confirm-dialog"
-import { api, openFile } from "@/lib/api-client"
+import { api } from "@/lib/api-client"
+import { StoredFileButton } from "@/components/stored-file"
 import { DOC_KINDS, EXPENSE_CATS, Empty, ErrorNote, Field, FilePicker, Loading, StatusBadge, inputCls, useBusy, useLoad, type Row, type TabProps } from "./common"
 
 const today = () => new Date().toISOString().slice(0, 10)
 
 function FileLink({ id, name }: { id: string; name: string }) {
-  const { t } = useI18n()
-  const [err, setErr] = useState("")
-  return (
-    <>
-      <Button variant="ghost" size="sm" className="gap-1" onClick={() => openFile(id, name).catch((e) => setErr(e.message))}>
-        <Download className="h-4 w-4" /> {t("file.open")}
-      </Button>
-      <ErrorNote message={err} />
-    </>
-  )
+  return <StoredFileButton id={id} name={name} />
 }
 
 export function ExpensesTab({ rid, role, currency }: TabProps) {
@@ -270,7 +262,7 @@ export function NewsTab({ rid, role }: TabProps) {
   )
 }
 
-export function SettingsTab({ rid }: TabProps) {
+export function SettingsTab({ rid, reloadResidence }: TabProps) {
   const { t } = useI18n()
   const router = useRouter()
   const r = useLoad(() => api<{ residence: Row }>(`/api/syndic/residences/${rid}`), [rid])
@@ -280,7 +272,7 @@ export function SettingsTab({ rid }: TabProps) {
   const cur = f ?? r.data?.residence
   if (r.loading) return <Loading />
   if (!cur) return <ErrorNote message={r.error} />
-  const save = () => run(() => api(`/api/syndic/residences/${rid}`, { method: "PATCH", body: { name: cur.name, address: cur.address ?? "", city: cur.city ?? "", floors: cur.floors, notes: cur.notes ?? "" } }), r.reload)
+  const save = () => run(() => api(`/api/syndic/residences/${rid}`, { method: "PATCH", body: { name: cur.name, address: cur.address ?? "", city: cur.city ?? "", floors: cur.floors, notes: cur.notes ?? "", currency: cur.currency } }), () => { r.reload(); reloadResidence?.() })
   const remove = () => run(() => api(`/api/syndic/residences/${rid}?confirm=${encodeURIComponent(confirmName)}`, { method: "DELETE" }), () => router.push("/services/syndic"))
   return (
     <div className="space-y-6">
@@ -291,6 +283,7 @@ export function SettingsTab({ rid }: TabProps) {
           <Field label={t("syn.city")}><input className={inputCls} value={cur.city ?? ""} onChange={(e) => setF({ ...cur, city: e.target.value })} /></Field>
           <Field label={t("syn.floors")}><input className={inputCls} inputMode="numeric" value={cur.floors} onChange={(e) => setF({ ...cur, floors: e.target.value })} /></Field>
         </div>
+        <Field label={t("syn.currency")} hint={t("syn.currencyHint")}><select className={inputCls} value={cur.currency} onChange={(e) => setF({ ...cur, currency: e.target.value })}>{["MAD", "EUR", "USD"].map((c) => <option key={c}>{c}</option>)}</select></Field>
         <Field label={t("syn.notes")}><textarea className={inputCls} rows={3} value={cur.notes ?? ""} onChange={(e) => setF({ ...cur, notes: e.target.value })} /></Field>
         <ErrorNote message={err} />
         <Button className="w-full" disabled={busy} onClick={save}>{t("common.save")}</Button>

@@ -110,6 +110,8 @@ const FR_AR: Record<string, [string, string]> = {
 const PATTERNS: Array<[RegExp, (m: RegExpExecArray, lang: "fr" | "ar") => string]> = [
   [/^Free limit reached \((\d+) active files\): subscribe to add more$/, (m, l) => (l === "fr" ? `Limite gratuite atteinte (${m[1]} dossiers actifs) : abonnez-vous pour en ajouter.` : `تم بلوغ الحد المجاني (${m[1]} ملفات نشطة): اشترك لإضافة المزيد.`)],
   [/^Storage quota reached \((\d+) MB\)(: subscribe to Extra storage for more)?$/, (m, l) => (l === "fr" ? `Espace de stockage plein (${m[1]} Mo).${m[2] ? " Abonnez-vous à « Stockage + » pour plus d'espace." : ""}` : `امتلأت مساحة التخزين (${m[1]} ميغابايت).${m[2] ? " اشترك في «تخزين إضافي» للمزيد." : ""}`)],
+  [/^At most (\d+) (items|photos per item)$/, (m, l) => (l === "fr" ? `Maximum ${m[1]} ${m[2] === "items" ? "éléments" : "photos par élément"}.` : `الحد الأقصى ${m[1]} ${m[2] === "items" ? "عنصرا" : "صور لكل عنصر"}.`)],
+  [/^Limit of (\d+) inspections reached$/, (m, l) => (l === "fr" ? `Limite atteinte : ${m[1]} états des lieux par bail.` : `تم بلوغ الحد: ${m[1]} معاينات لكل عقد.`)],
   [/^Limit of (\d+) (.+) reached$/, (m, l) => (l === "fr" ? `Limite atteinte : ${m[1]} maximum.` : `تم بلوغ الحد الأقصى: ${m[1]}.`)],
   [/^You already have (\d+) open tickets\. Close one first\.$/, (m, l) => (l === "fr" ? `Vous avez déjà ${m[1]} tickets ouverts. Fermez-en un d'abord.` : `لديك ${m[1]} تذاكر مفتوحة. أغلق واحدة أولًا.`)],
   [/^Between 1 and (\d+) charge lines are required$/, (m, l) => (l === "fr" ? `Entre 1 et ${m[1]} lignes de charges sont requises.` : `مطلوب من 1 إلى ${m[1]} بنود أعباء.`)],

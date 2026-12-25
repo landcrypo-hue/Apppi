@@ -1,9 +1,10 @@
 "use client"
 
 import { ServiceHeader } from "@/components/service-header"
+import { InspectionsView } from "@/components/rentals/inspection"
 import { PlanCard } from "@/components/plan-card"
 import { useEffect, useRef, useState } from "react"
-import { ArrowLeft, Bell, Camera, ChevronRight, Film, Home, Loader2, MessageCircle, Pencil, Phone, Plus, Receipt, Trash2 } from "lucide-react"
+import { ArrowLeft, Bell, Camera, ChevronRight, ClipboardCheck, FileText, Film, Home, Loader2, MessageCircle, Pencil, Phone, Plus, Receipt, Trash2 } from "lucide-react"
 import { Header } from "@/components/header"
 import { BottomNav } from "@/components/bottom-nav"
 import { RequireAuth } from "@/components/require-auth"
@@ -17,13 +18,14 @@ import { useI18n } from "@/contexts/i18n-context"
 import { compressVideo } from "@/lib/video-compress"
 import { MAX_VIDEO_BYTES, api, fetchStoredFile, uploadFile, uploadVideo } from "@/lib/api-client"
 import { buildReceiptPdf } from "@/lib/receipt-pdf"
+import { buildStatementPdf } from "@/lib/report-pdf"
 
 const KINDS = ["apartment", "house", "shop", "office", "land", "parking", "other"]
 const CURRENCIES = ["MAD", "EUR", "USD"]
 const METHODS = ["cash", "bank", "cheque", "pi", "other"]
 const today = () => new Date().toISOString().slice(0, 10)
 
-type View = { v: "home" } | { v: "prop"; id: string } | { v: "lease"; id: string; propId: string }
+type View = { v: "home" } | { v: "prop"; id: string } | { v: "lease"; id: string; propId: string } | { v: "insp"; id: string; propId: string }
 
 export default function RentalsPage() {
   const [view, setView] = useState<View>({ v: "home" })
@@ -35,6 +37,7 @@ export default function RentalsPage() {
           {view.v === "home" && <Home_ go={setView} />}
           {view.v === "prop" && <PropertyView id={view.id} go={setView} />}
           {view.v === "lease" && <LeaseView id={view.id} propId={view.propId} go={setView} />}
+          {view.v === "insp" && <InspectionsView leaseId={view.id} onBack={() => setView({ v: "lease", id: view.id, propId: view.propId })} />}
         </main>
         <BottomNav />
       </div>
@@ -251,6 +254,36 @@ function LeaseView({ id, propId, go }: { id: string; propId: string; go: (v: Vie
     setDoc({ title: `${t("rent.r.title")} ${r.number}`, bytes })
   }
 
+  const [stmtYear, setStmtYear] = useState(String(new Date().getUTCFullYear()))
+  const startYear = Number(String(data?.lease?.start_date ?? today()).slice(0, 4))
+  const years: number[] = []
+  for (let y = new Date().getUTCFullYear(); y >= Math.min(startYear, new Date().getUTCFullYear()); y--) years.push(y)
+  const showStatement = async () => {
+    setErr("")
+    setWorking("stm")
+    try {
+      const r = await api(`/api/rentals/leases/${id}/statement?year=${stmtYear}`)
+      const mlabel = (p: string) => { const [yy, mm] = p.split("-").map(Number); return new Date(Date.UTC(yy, mm - 1, 1)).toLocaleDateString(lang === "ar" ? "ar" : lang, { month: "long", timeZone: "UTC" }) }
+      const st = (s: string) => t("stm.st." + s)
+      const bal = (m: Row) => Math.max(0, m.due_cents - m.paid_cents)
+      const bytes = await buildStatementPdf({
+        year: r.year, landlord: r.landlord, tenant: r.tenant, property: r.property.name, address: [r.property.address, r.property.city].filter(Boolean).join(", "), generatedOn: date(new Date().toISOString().slice(0, 10)),
+        rows: (r.months as Row[]).map((m) => ({ month: mlabel(m.period), due: money(m.due_cents, r.currency), paid: money(m.paid_cents, r.currency), balance: money(bal(m), r.currency), status: st(m.status), ok: m.paid_cents >= m.due_cents })),
+        totalDue: money(r.totals.due_cents, r.currency), totalPaid: money(r.totals.paid_cents, r.currency),
+        totalBalance: money(Math.max(0, (r.months as Row[]).reduce((a, m) => a + bal(m), 0)), r.currency),
+      }, {
+        title: t("stm.title"), year: t("stm.year"), landlord: t("rent.r.landlord"), tenant: t("rent.tenant"), property: t("rent.r.property"),
+        month: t("stm.month"), due: t("stm.due"), received: t("stm.received"), balance: t("stm.balance"), status: t("stm.status"), total: t("stm.total"),
+        footer: t("stm.footer"), signature: t("rent.r.signature"), generated: t("stm.generated"),
+      }, dir === "rtl")
+      setDoc({ title: `${t("stm.title")} ${r.year} · ${r.tenant}`, bytes })
+    } catch (e) {
+      setErr((e as Error).message)
+    } finally {
+      setWorking("")
+    }
+  }
+
   const issue = async (pay: Row) => {
     setErr("")
     setWorking(pay.id)
@@ -337,6 +370,13 @@ function LeaseView({ id, propId, go }: { id: string; propId: string; go: (v: Vie
           ))}
           {payFor && <PaymentForm lease={l} row={payFor} onDone={() => { setPayFor(null); reload() }} onCancel={() => setPayFor(null)} />}
           <div className="flex flex-col gap-2">
+            <Button variant="outline" onClick={() => go({ v: "insp", id, propId })}><ClipboardCheck className="me-1 h-4 w-4" />{t("insp.title")}</Button>
+            <div className="flex gap-2">
+              <select className={inputCls} value={stmtYear} onChange={(e) => setStmtYear(e.target.value)} aria-label={t("stm.year")}>
+                {years.map((y) => <option key={y}>{y}</option>)}
+              </select>
+              <Button variant="outline" className="shrink-0" disabled={working === "stm"} onClick={showStatement}>{working === "stm" ? <Loader2 className="me-1 h-4 w-4 animate-spin" /> : <FileText className="me-1 h-4 w-4" />}{t("stm.button")}</Button>
+            </div>
             {l.status === "active" && (
               <Button variant="outline" onClick={async () => {
                 if (await ask({ title: t("rent.endLease"), message: t("rent.endLeaseMsg"), confirmLabel: t("rent.endLease") })) run(() => api(`/api/rentals/leases/${id}/end`, { method: "POST", body: {} }), reload)

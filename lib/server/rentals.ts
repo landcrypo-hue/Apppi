@@ -3,6 +3,7 @@ import { SERVICE_PRICES } from "@/lib/server/catalog"
 import { HttpError } from "@/lib/server/errors"
 import { deleteFile } from "@/lib/server/files"
 import { dispatch, route, type Ctx, type Route, type Row } from "@/lib/server/phase4"
+import { inspectionRoutes, removeInspections } from "@/lib/server/inspections"
 import { requireRentals } from "@/lib/server/plans"
 import { notify } from "@/lib/server/notify"
 import { optDate, optStr, reqDate, reqEnum, reqId, reqInt, reqMoney, reqStr } from "@/lib/server/validate"
@@ -141,6 +142,7 @@ async function freeLeft(db: D1DatabaseLike, uid: string): Promise<number> {
 }
 
 const routes: Route[] = [
+  ...inspectionRoutes,
   route("GET", "/overview", 200, async (c) => {
     const props = (await c.db.prepare("SELECT * FROM rental_properties WHERE owner_uid = ? ORDER BY created_at DESC").bind(c.user.uid).all<Row>()).results ?? []
     const leases = (await c.db.prepare("SELECT * FROM rental_leases WHERE owner_uid = ?").bind(c.user.uid).all<Row>()).results ?? []
@@ -271,6 +273,29 @@ const routes: Route[] = [
     return { lease, property, schedule: schedule.reverse(), summary: summarize(lease, paid), freeReceiptsLeft: 999, receiptPrice: 0 }
   }),
 
+  // Annual statement for one lease: every month of the year with what was due and what was received.
+  route("GET", "/leases/:id/statement", 200, async (c) => {
+    const lease = await ownLease(c, reqId(c.p.id, "id"))
+    const property = await ownProperty(c, lease.property_id)
+    const year = reqInt(c.q.get("year") ?? String(new Date().getUTCFullYear()), "year", 2000, 2100)
+    const pays = (await c.db.prepare("SELECT period, amount_cents, method, paid_at FROM rental_payments WHERE lease_id = ? AND period LIKE ? ORDER BY paid_at, created_at, rowid").bind(lease.id, `${year}-%`).all<Row>()).results ?? []
+    const paid = new Map<string, number>()
+    for (const p of pays) paid.set(p.period, (paid.get(p.period) ?? 0) + p.amount_cents)
+    const allPaid = (await c.db.prepare("SELECT period, SUM(amount_cents) AS s FROM rental_payments WHERE lease_id = ? GROUP BY period").bind(lease.id).all<Row>()).results ?? []
+    const full = new Map<string, number>(allPaid.map((x) => [x.period as string, x.s as number]))
+    const months = buildSchedule(lease, full).filter((s) => s.period.startsWith(`${year}-`)).map((s) => ({
+      period: s.period, due_cents: s.due_cents, paid_cents: paid.get(s.period) ?? 0, status: s.status,
+      payments: pays.filter((p) => p.period === s.period).map((p) => ({ amount_cents: p.amount_cents, method: p.method, paid_at: p.paid_at })),
+    }))
+    return {
+      year, currency: lease.currency, landlord: c.user.username, tenant: lease.tenant_name,
+      property: { name: property.name, address: property.address, city: property.city },
+      rent_cents: lease.rent_cents, charges_cents: lease.charges_cents,
+      months,
+      totals: { due_cents: months.reduce((a, m) => a + m.due_cents, 0), paid_cents: months.reduce((a, m) => a + m.paid_cents, 0) },
+    }
+  }),
+
   route("PATCH", "/leases/:id", 200, async (c) => {
     await requireRentals(c)
     const l = await ownLease(c, reqId(c.p.id, "id"))
@@ -303,6 +328,7 @@ const routes: Route[] = [
     const l = await ownLease(c, reqId(c.p.id, "id"))
     const n = await c.db.prepare("SELECT COUNT(*) AS n FROM rental_payments WHERE lease_id = ?").bind(l.id).first<{ n: number }>()
     if ((n?.n ?? 0) > 0) throw new HttpError(409, "This lease has recorded payments: end it instead of deleting it")
+    await removeInspections(c.db, c.user.uid, "lease_id", l.id)
     await c.db.prepare("DELETE FROM rental_leases WHERE id = ?").bind(l.id).run()
     return { ok: true }
   }),

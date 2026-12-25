@@ -19,6 +19,7 @@ export function SubscriptionCard({ rid, role, sub, onChanged }: { rid: string; r
   const [open, setOpen] = useState(false)
   const [plans, setPlans] = useState<Row[] | null>(null)
   const [units, setUnits] = useState<number | null>(null)
+  const [all, setAll] = useState(false)
   const [busy, setBusy] = useState("")
   const [err, setErr] = useState("")
   const [msg, setMsg] = useState("")
@@ -69,12 +70,15 @@ export function SubscriptionCard({ rid, role, sub, onChanged }: { rid: string; r
         {manager ? (
           open ? (
             <div className="space-y-2">
-              {(plans ?? []).map((p) => (
+              {(plans ?? []).filter((p) => all || p.tier === plans![0].tier).map((p) => (
                 <Button key={p.id} className="h-auto w-full whitespace-normal py-3" variant={p.months === 12 ? "default" : "outline"} disabled={!!busy} onClick={() => pay(p)}>
                   {busy === p.id && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
-                  {t(p.months === 12 ? "sub.planLots12" : "sub.planLots1", { price: p.price, lots: p.maxUnits })}
+                  {p.maxUnits >= 100000 ? t(p.months === 12 ? "sub.planMore12" : "sub.planMore1", { price: p.price }) : t(p.months === 12 ? "sub.planLots12" : "sub.planLots1", { price: p.price, lots: p.maxUnits })}
                 </Button>
               ))}
+              {plans && plans.some((p) => p.tier !== plans[0].tier) && (
+                <Button size="sm" variant="ghost" onClick={() => setAll(!all)}>{all ? t("sub.fewerTiers") : t("sub.moreTiers")}</Button>
+              )}
               {units !== null && <p className="text-xs text-muted-foreground">{t("sub.lotsInfo", { n: units })}</p>}
               <p className="text-xs text-muted-foreground">{t("sub.hint")}</p>
             </div>

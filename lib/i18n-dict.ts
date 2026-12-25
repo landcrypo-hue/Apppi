@@ -2461,4 +2461,9 @@ export const DICT: Record<string, [string, string, string]> = {
  "rent.mediaCaption": ["Caption (optional)", "Légende (facultatif)", "تعليق (اختياري)"],
  "rent.filterAll": ["All", "Tout", "الكل"],
  "rent.compressing": ["Optimizing video… {n}%", "Optimisation de la vidéo… {n} %", "جارٍ تحسين الفيديو… {n}%"],
+ "doc.videoFail": ["This video cannot be played here. Use Share / Save to open it in your browser.", "Cette vidéo ne peut pas être lue ici. Utilisez Partager / Enregistrer pour l'ouvrir dans votre navigateur.", "لا يمكن تشغيل هذا الفيديو هنا. استخدم مشاركة / حفظ لفتحه في المتصفح."],
+ "rent.edit": ["Edit", "Modifier", "تعديل"],
+ "rent.call": ["Call", "Appeler", "اتصال"],
+ "rent.whatsapp": ["WhatsApp", "WhatsApp", "واتساب"],
+ "rent.rentLocked": ["Rent, charges and due day cannot be changed once payments exist. End this lease and create a new one.", "Loyer, charges et jour d'échéance non modifiables dès qu'il y a des paiements. Terminez ce bail et créez-en un nouveau.", "لا يمكن تعديل الإيجار والأعباء ويوم الاستحقاق بعد وجود دفعات. أنهِ هذا العقد وأنشئ عقدًا جديدًا."],
 }

@@ -2,12 +2,14 @@ import type { NextRequest } from "next/server"
 import { getDb } from "@/lib/server/cloudflare"
 import { errorResponse } from "@/lib/server/http"
 import { readShare, readShareMeta } from "@/lib/server/share"
+import { parseRange } from "@/lib/server/signed-url"
 
 const T: Record<string, Record<string, string>> = {
-  fr: { title: "Votre fichier", download: "Télécharger", share: "Partager", expires: "Lien privé : expire dans {n} min.", back: "Pour revenir à l'application, utilisez le bouton Retour de votre téléphone ou rouvrez Pi Browser.", pdf: "Document PDF", video: "Vidéo", dir: "ltr" },
-  en: { title: "Your file", download: "Download", share: "Share", expires: "Private link: expires in {n} min.", back: "To return to the app, use your phone's Back button or reopen Pi Browser.", pdf: "PDF document", video: "Video", dir: "ltr" },
-  ar: { title: "ملفك", download: "تنزيل", share: "مشاركة", expires: "رابط خاص: ينتهي خلال {n} دقيقة.", back: "للعودة إلى التطبيق استخدم زر الرجوع في هاتفك أو أعد فتح Pi Browser.", pdf: "مستند PDF", video: "فيديو", dir: "rtl" },
+  fr: { shareFail: "Le partage a échoué. Utilisez Télécharger.", title: "Votre fichier", download: "Télécharger", share: "Partager", expires: "Lien privé : expire dans {n} min.", back: "Pour revenir à l'application, utilisez le bouton Retour de votre téléphone ou rouvrez Pi Browser.", pdf: "Document PDF", video: "Vidéo", dir: "ltr" },
+  en: { shareFail: "Sharing failed. Use Download.", title: "Your file", download: "Download", share: "Share", expires: "Private link: expires in {n} min.", back: "To return to the app, use your phone's Back button or reopen Pi Browser.", pdf: "PDF document", video: "Video", dir: "ltr" },
+  ar: { shareFail: "فشلت المشاركة. استخدم التنزيل.", title: "ملفك", download: "تنزيل", share: "مشاركة", expires: "رابط خاص: ينتهي خلال {n} دقيقة.", back: "للعودة إلى التطبيق استخدم زر الرجوع في هاتفك أو أعد فتح Pi Browser.", pdf: "مستند PDF", video: "فيديو", dir: "rtl" },
 }
+const safeJson = (v: string) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026")
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!)
 
 function landing(meta: { name: string; mime: string; minutesLeft: number }, lang: string): string {
@@ -25,8 +27,10 @@ h1{font-size:18px;margin:4px 0;word-break:break-word;text-align:center}img,video
 <h1>${esc(meta.name)}</h1>${preview}
 <a class="btn" href="?dl=1" download>${esc(t.download)}</a>
 <button class="btn alt" id="sh" hidden>${esc(t.share)}</button>
-<p>${esc(t.expires.replace("{n}", String(meta.minutesLeft)))}</p><p>${esc(t.back)}</p>
-<script>(function(){var b=document.getElementById('sh');if(!navigator.share||!navigator.canShare)return;b.hidden=false;b.onclick=function(){fetch('?raw=1').then(function(r){return r.blob()}).then(function(bl){var f=new File([bl],${JSON.stringify(meta.name).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')},{type:bl.type});if(navigator.canShare({files:[f]}))return navigator.share({files:[f]});}).catch(function(){})}})()</script>
+<p id="msg" style="color:#b00020"></p><p>${esc(t.expires.replace("{n}", String(meta.minutesLeft)))}</p><p>${esc(t.back)}</p>
+${`<script>(function(){var b=document.getElementById('sh'),m=document.getElementById('msg');if(!navigator.share||!navigator.canShare)return;var name=${safeJson(meta.name)},file=null;
+fetch('?raw=1').then(function(r){return r.blob()}).then(function(bl){file=new File([bl],name,{type:bl.type});if(navigator.canShare({files:[file]}))b.hidden=false}).catch(function(){});
+b.onclick=function(){if(!file)return;m.textContent='';navigator.share({files:[file],title:name}).catch(function(e){if(e&&e.name!=='AbortError')m.textContent=${safeJson(t.shareFail)}})}})()</script>`}
 </body></html>`
 }
 
@@ -58,7 +62,15 @@ export async function GET(request: NextRequest) {
       "X-Robots-Tag": "noindex, nofollow",
       "Referrer-Policy": "no-referrer",
     }
-    return new Response(file.bytes as unknown as BodyInit, { headers })
+    headers["Accept-Ranges"] = "bytes"
+    const rangeHeader = request.headers.get("range")
+    const range = parseRange(rangeHeader, file.bytes.length)
+    if (rangeHeader && !range) return new Response(null, { status: 416, headers: { ...headers, "Content-Range": `bytes */${file.bytes.length}` } })
+    if (range) {
+      const part = file.bytes.subarray(range.start, range.end + 1)
+      return new Response(part as unknown as BodyInit, { status: 206, headers: { ...headers, "Content-Range": `bytes ${range.start}-${range.end}/${file.bytes.length}`, "Content-Length": String(part.length) } })
+    }
+    return new Response(file.bytes as unknown as BodyInit, { headers: { ...headers, "Content-Length": String(file.bytes.length) } })
   } catch (error) {
     return errorResponse(error)
   }

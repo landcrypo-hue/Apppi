@@ -266,6 +266,11 @@ const routes: Route[] = [
     const charges = c.body.charges === undefined ? l.charges_cents : reqMoney(c.body.charges, "charges", true)
     const dueDay = c.body.due_day === undefined ? l.due_day : reqInt(c.body.due_day, "due_day", 1, 28)
     const notes = c.body.notes === undefined ? l.notes : optStr(c.body.notes, "notes", 500)
+    if (rent !== l.rent_cents || charges !== l.charges_cents || dueDay !== l.due_day) {
+      // The schedule is computed from the lease terms: changing them would silently rewrite past months.
+      const n = await c.db.prepare("SELECT COUNT(*) AS n FROM rental_payments WHERE lease_id = ?").bind(l.id).first<{ n: number }>()
+      if ((n?.n ?? 0) > 0) throw new HttpError(409, "The rent cannot be changed once payments are recorded: end this lease and create a new one")
+    }
     await c.db.prepare("UPDATE rental_leases SET tenant_name = ?, tenant_phone = ?, tenant_email = ?, rent_cents = ?, charges_cents = ?, due_day = ?, notes = ? WHERE id = ?").bind(tenant, tphone, temail, rent, charges, dueDay, notes, l.id).run()
     return { ok: true }
   }),

@@ -1,4 +1,5 @@
 import { authHeaders } from "@/lib/client-session"
+import { localizeError } from "@/lib/error-i18n"
 
 // Calls our own API with the Pi session token. Throws Error(message) with the server's message.
 export async function api<T = any>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
@@ -12,7 +13,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     data = await res.json()
   } catch {}
   if (!res.ok || !data || data.success === false) {
-    throw new Error((data && data.error) || `Request failed (${res.status})`)
+    throw new Error(localizeError((data && data.error) || `Request failed (${res.status})`))
   }
   return data as T
 }

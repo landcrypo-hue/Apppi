@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { ArrowLeft, Bell, Camera, ChevronRight, Film, Home, Loader2, Plus, Receipt, Trash2 } from "lucide-react"
+import { ArrowLeft, Bell, Camera, ChevronRight, Film, Home, Loader2, MessageCircle, Pencil, Phone, Plus, Receipt, Trash2 } from "lucide-react"
 import { Header } from "@/components/header"
 import { BottomNav } from "@/components/bottom-nav"
 import { RequireAuth } from "@/components/require-auth"
@@ -102,12 +102,12 @@ function Home_({ go }: { go: (v: View) => void }) {
   )
 }
 
-function PropertyForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+function PropertyForm({ onDone, onCancel, edit }: { onDone: () => void; onCancel: () => void; edit?: Row }) {
   const { t } = useI18n()
-  const [name, setName] = useState("")
-  const [kind, setKind] = useState("apartment")
-  const [address, setAddress] = useState("")
-  const [city, setCity] = useState("")
+  const [name, setName] = useState(edit?.name ?? "")
+  const [kind, setKind] = useState(edit?.kind ?? "apartment")
+  const [address, setAddress] = useState(edit?.address ?? "")
+  const [city, setCity] = useState(edit?.city ?? "")
   const { busy, err, run } = useBusy()
   return (
     <Card>
@@ -118,8 +118,8 @@ function PropertyForm({ onDone, onCancel }: { onDone: () => void; onCancel: () =
         <Field label={t("rent.city")}><input className={inputCls} value={city} onChange={(e) => setCity(e.target.value)} /></Field>
         <ErrorNote message={err} />
         <div className="flex gap-2">
-          <Button disabled={busy || !name.trim()} onClick={() => run(() => api("/api/rentals/properties", { method: "POST", body: { name, kind, address, city } }), onDone)}>
-            {busy && <Loader2 className="me-1 h-4 w-4 animate-spin" />}{t("common.create")}
+          <Button disabled={busy || !name.trim()} onClick={() => run(() => (edit ? api(`/api/rentals/properties/${edit.id}`, { method: "PATCH", body: { name, kind, address, city } }) : api("/api/rentals/properties", { method: "POST", body: { name, kind, address, city } })), onDone)}>
+            {busy && <Loader2 className="me-1 h-4 w-4 animate-spin" />}{edit ? t("common.save") : t("common.create")}
           </Button>
           <Button variant="outline" onClick={onCancel}>{t("common.cancel")}</Button>
         </div>
@@ -132,6 +132,7 @@ function PropertyView({ id, go }: { id: string; go: (v: View) => void }) {
   const { t, money } = useI18n()
   const ask = useConfirm()
   const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState(false)
   const { data, error, loading, reload } = useLoad(() => api(`/api/rentals/properties/${id}`), [id])
   const { err, run } = useBusy()
   const p: Row | undefined = data?.property
@@ -142,10 +143,14 @@ function PropertyView({ id, go }: { id: string; go: (v: View) => void }) {
       <ErrorNote message={error} />
       {loading && !data ? <Loading /> : p && (
         <>
-          <div>
-            <h1 className="text-xl font-bold">{p.name}</h1>
-            <p className="text-sm text-muted-foreground">{t("rent.kind." + p.kind)}{p.address ? ` · ${p.address}` : ""}{p.city ? ` · ${p.city}` : ""}</p>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h1 className="text-xl font-bold">{p.name}</h1>
+              <p className="text-sm text-muted-foreground">{t("rent.kind." + p.kind)}{p.address ? ` · ${p.address}` : ""}{p.city ? ` · ${p.city}` : ""}</p>
+            </div>
+            <Button size="sm" variant="outline" onClick={() => setEditing(!editing)}><Pencil className="me-1 h-4 w-4" />{t("rent.edit")}</Button>
           </div>
+          {editing && <PropertyForm edit={p} onDone={() => { setEditing(false); reload() }} onCancel={() => setEditing(false)} />}
           <h2 className="font-semibold">{t("rent.leases")}</h2>
           {leases.length === 0 && <Empty text={t("rent.noLeases")} />}
           {leases.map((l) => (
@@ -219,6 +224,7 @@ function LeaseView({ id, propId, go }: { id: string; propId: string; go: (v: Vie
   const { t, money, date, lang, dir } = useI18n()
   const ask = useConfirm()
   const [payFor, setPayFor] = useState<Row | null>(null)
+  const [editing, setEditing] = useState(false)
   const [doc, setDoc] = useState<{ title: string; bytes: Uint8Array } | null>(null)
   const [msg, setMsg] = useState("")
   const [working, setWorking] = useState("")
@@ -289,6 +295,16 @@ function LeaseView({ id, propId, go }: { id: string; propId: string; go: (v: Vie
             <p className="text-sm text-muted-foreground">{data.property.name} · {money(l.rent_cents, cur)} + {money(l.charges_cents, cur)}</p>
             <p className="text-xs text-muted-foreground">{date(l.start_date)}{l.end_date ? ` → ${date(l.end_date)}` : ""}{l.tenant_phone ? ` · ${l.tenant_phone}` : ""}</p>
           </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => setEditing(!editing)}><Pencil className="me-1 h-4 w-4" />{t("rent.edit")}</Button>
+            {l.tenant_phone && (
+              <>
+                <Button size="sm" variant="outline" asChild><a href={`tel:${String(l.tenant_phone).replace(/[^+0-9]/g, "")}`}><Phone className="me-1 h-4 w-4" />{t("rent.call")}</a></Button>
+                <Button size="sm" variant="outline" onClick={() => openExternal(`https://wa.me/${String(l.tenant_phone).replace(/[^0-9]/g, "")}`)}><MessageCircle className="me-1 h-4 w-4" />{t("rent.whatsapp")}</Button>
+              </>
+            )}
+          </div>
+          {editing && <LeaseEdit lease={l} locked={(data.schedule as Row[]).some((s: Row) => s.payments.length > 0)} onDone={() => { setEditing(false); reload() }} onCancel={() => setEditing(false)} />}
           {data.summary.overdue_count > 0 && <p className="text-sm text-destructive">{t("rent.overdueMonths", { n: data.summary.overdue_count, amount: money(data.summary.overdue_cents, cur) })}</p>}
           <p className="text-xs text-muted-foreground">{t("rent.freeLeft", { n: data.freeReceiptsLeft, price: data.receiptPrice })}</p>
           <h2 className="font-semibold">{t("rent.schedule")}</h2>
@@ -347,6 +363,42 @@ function LeaseView({ id, propId, go }: { id: string; propId: string; go: (v: Vie
       {doc && <DocViewer title={doc.title} mime="application/pdf" bytes={doc.bytes} onClose={() => setDoc(null)} />}
     </>
   )
+}
+
+function LeaseEdit({ lease, locked, onDone, onCancel }: { lease: Row; locked: boolean; onDone: () => void; onCancel: () => void }) {
+  const { t } = useI18n()
+  const [f, setF] = useState({ tenant_name: lease.tenant_name, tenant_phone: lease.tenant_phone ?? "", tenant_email: lease.tenant_email ?? "", rent: (lease.rent_cents / 100).toFixed(2), charges: (lease.charges_cents / 100).toFixed(2), due_day: String(lease.due_day), notes: lease.notes ?? "" })
+  const set = (k: string) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
+  const { busy, err, run } = useBusy()
+  const body: Record<string, unknown> = { tenant_name: f.tenant_name, tenant_phone: f.tenant_phone, tenant_email: f.tenant_email, notes: f.notes }
+  if (!locked) Object.assign(body, { rent: num(f.rent), charges: num(f.charges), due_day: Number(f.due_day) })
+  return (
+    <Card className="border-primary">
+      <CardContent className="space-y-3 p-4">
+        <Field label={t("rent.tenant")}><input className={inputCls} value={f.tenant_name} onChange={set("tenant_name")} /></Field>
+        <Field label={t("rent.phone")}><input className={inputCls} inputMode="tel" value={f.tenant_phone} onChange={set("tenant_phone")} /></Field>
+        <Field label={t("rent.email")}><input className={inputCls} inputMode="email" value={f.tenant_email} onChange={set("tenant_email")} /></Field>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label={t("rent.rent")}><input className={inputCls} inputMode="decimal" disabled={locked} value={f.rent} onChange={set("rent")} /></Field>
+          <Field label={t("rent.charges")}><input className={inputCls} inputMode="decimal" disabled={locked} value={f.charges} onChange={set("charges")} /></Field>
+        </div>
+        <Field label={t("rent.dueDay")}><input className={inputCls} type="number" min={1} max={28} disabled={locked} value={f.due_day} onChange={set("due_day")} /></Field>
+        {locked && <p className="text-xs text-muted-foreground">{t("rent.rentLocked")}</p>}
+        <Field label={t("rent.notes")}><textarea className={inputCls} rows={2} value={f.notes} onChange={set("notes")} /></Field>
+        <ErrorNote message={err} />
+        <div className="flex gap-2">
+          <Button disabled={busy || !f.tenant_name.trim()} onClick={() => run(() => api(`/api/rentals/leases/${lease.id}`, { method: "PATCH", body }), onDone)}>{busy && <Loader2 className="me-1 h-4 w-4 animate-spin" />}{t("common.save")}</Button>
+          <Button variant="outline" onClick={onCancel}>{t("common.cancel")}</Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function openExternal(url: string) {
+  const pi = (window as any).Pi
+  if (pi && typeof pi.openUrlInSystemBrowser === "function") pi.openUrlInSystemBrowser(url)
+  else window.open(url, "_blank")
 }
 
 function PaymentForm({ lease, row, onDone, onCancel }: { lease: Row; row: Row; onDone: () => void; onCancel: () => void }) {
@@ -422,7 +474,7 @@ function MediaSection({ propertyId, media, onChanged }: { propertyId: string; me
   const [progress, setProgress] = useState<number | null>(null)
   const [phase, setPhase] = useState("")
   const [err, setErr] = useState("")
-  const [view, setView] = useState<{ m: Row; bytes: Uint8Array; mime: string } | null>(null)
+  const [view, setView] = useState<{ m: Row; bytes?: Uint8Array; mime: string } | null>(null)
   const [filter, setFilter] = useState("all")
   const shown = filter === "all" ? media : media.filter((m) => m.category === filter)
 
@@ -470,6 +522,7 @@ function MediaSection({ propertyId, media, onChanged }: { propertyId: string; me
   }
   const open = async (m: Row) => {
     setErr("")
+    if (m.kind === "video") return setView({ m, bytes: undefined, mime: m.mime })
     try {
       const f = await fetchStoredFile(m.file_id)
       setView({ m, bytes: f.bytes, mime: f.mime })
@@ -527,7 +580,9 @@ function MediaSection({ propertyId, media, onChanged }: { propertyId: string; me
           bytes={view.bytes}
           fileId={view.m.file_id}
           onClose={() => setView(null)}
-          actions={<Button variant="outline" className="w-full text-destructive" onClick={() => remove(view.m)}><Trash2 className="me-2 h-4 w-4" />{t("rent.deleteMedia")}</Button>}
+          onDelete={() => remove(view.m)}
+          deleteLabel={t("rent.deleteMedia")}
+          actions={<Button variant="outline" className="h-auto w-full whitespace-normal py-3 text-destructive" onClick={() => remove(view.m)}><Trash2 className="me-2 h-4 w-4 shrink-0" />{t("rent.deleteMedia")}</Button>}
         />
       )}
     </div>

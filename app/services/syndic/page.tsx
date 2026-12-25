@@ -1,5 +1,6 @@
 "use client"
 
+import { ServiceHeader } from "@/components/service-header"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Building2, ChevronRight, Plus } from "lucide-react"
@@ -27,10 +28,7 @@ function ResidenceList() {
     })
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold">{t("svc.syndic")}</h1>
-        <p className="text-sm text-muted-foreground">{t("syn.intro")}</p>
-      </div>
+      <ServiceHeader art="syndic" title={t("svc.syndic")} subtitle={t("syn.intro")} />
       {!show ? (
         <Button className="w-full gap-2" onClick={() => setShow(true)}><Plus className="h-4 w-4" /> {t("syn.create")}</Button>
       ) : (

@@ -1,5 +1,7 @@
 "use client"
 
+import { ServiceHeader } from "@/components/service-header"
+import { PlanCard } from "@/components/plan-card"
 import { useState } from "react"
 import { ArrowLeft, Plus, Trash2 } from "lucide-react"
 import { Header } from "@/components/header"
@@ -149,10 +151,8 @@ function Files() {
   if (open) return <Detail id={open} onBack={() => (setOpen(null), list.reload())} />
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold">{t("svc.documents")}</h1>
-        <p className="text-sm text-muted-foreground">{t("prc.subtitle")}</p>
-      </div>
+      <ServiceHeader art="dossiers" title={t("svc.documents")} subtitle={t("prc.subtitle")} />
+      <PlanCard plan="procedures" onChanged={list.reload} />
       {creating ? (
         <Create onCancel={() => setCreating(false)} onDone={(id) => (setCreating(false), setOpen(id))} />
       ) : (

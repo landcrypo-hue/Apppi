@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { getDb, type D1DatabaseLike } from "@/lib/server/cloudflare"
 import { HttpError } from "@/lib/server/errors"
 import { errorResponse, readJson } from "@/lib/server/http"
+import { requireProcedureSlot } from "@/lib/server/plans"
 import { notify } from "@/lib/server/notify"
 import { requireUser, type PiUserInfo } from "@/lib/server/pi-api"
 import { optDate, optStr, reqEnum, reqId, reqStr } from "@/lib/server/validate"
@@ -178,6 +179,7 @@ const procRoutes: Route[] = [
     const due = optDate(c.body.due_date, "due_date")
     const raw = Array.isArray(c.body.items) ? c.body.items : []
     const items = raw.map((x) => (typeof x === "string" ? x.trim().slice(0, 120) : "")).filter(Boolean).slice(0, MAX_ITEMS)
+    await requireProcedureSlot(c)
     const n = await c.db.prepare("SELECT COUNT(*) AS n FROM procedures WHERE uid = ?").bind(c.user.uid).first<{ n: number }>()
     if ((n?.n ?? 0) >= MAX_PROCEDURES) throw new HttpError(429, `Limit of ${MAX_PROCEDURES} files reached`)
     const id = crypto.randomUUID()

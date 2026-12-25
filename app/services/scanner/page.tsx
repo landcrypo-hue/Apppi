@@ -1,5 +1,7 @@
 "use client"
 
+import { PlanCard } from "@/components/plan-card"
+import { ServiceHeader } from "@/components/service-header"
 import { useEffect, useRef, useState } from "react"
 import { ArrowDown, ArrowUp, Camera, Crop, FileDown, Image as ImageIcon, Loader2, RotateCw, ShieldCheck, Trash2 } from "lucide-react"
 import { Header } from "@/components/header"
@@ -155,10 +157,8 @@ export default function ScannerPage() {
     <div className="min-h-screen bg-background">
       <Header />
       <main className="container space-y-4 px-4 pb-24 pt-6">
-        <div>
-          <h1 className="text-2xl font-bold">{t("svc.scanner")}</h1>
-          <p className="text-sm text-muted-foreground">{t("scan.subtitle")}</p>
-        </div>
+        <ServiceHeader art="scanner" title={t("svc.scanner")} subtitle={t("scan.subtitle")} />
+        <PlanCard plan="storage" />
         <Card>
           <CardContent className="space-y-3 p-4">
             <div className="grid grid-cols-2 gap-2">

@@ -1,5 +1,6 @@
 "use client"
 
+import { ServiceHeader } from "@/components/service-header"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Camera, Eye, FileText, Loader2, Lock, Trash2, Upload } from "lucide-react"
 import { Header } from "@/components/header"
@@ -161,10 +162,7 @@ export default function IdentityPage() {
       <Header />
       <main className="container space-y-4 px-4 pb-24 pt-6">
         <div className="flex items-start justify-between gap-2">
-          <div>
-            <h1 className="text-2xl font-bold">{t("svc.identity")}</h1>
-            <p className="text-sm text-muted-foreground">{t("vault.subtitle")}</p>
-          </div>
+          <ServiceHeader art="coffre" title={t("svc.identity")} subtitle={t("vault.subtitle")} />
           <Button size="sm" variant="outline" onClick={() => lockVault()}>
             <Lock className="me-1 h-4 w-4" />
             {t("vault.lock")}

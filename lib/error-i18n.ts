@@ -66,7 +66,15 @@ const FR_AR: Record<string, [string, string]> = {
   "Property not found": ["Bien introuvable.", "العقار غير موجود."],
   "Residence limit reached": ["Limite de résidences atteinte.", "تم بلوغ حد الإقامات."],
   "Residence not found": ["Résidence introuvable.", "الإقامة غير موجودة."],
-  "Storage quota reached (100 MB)": ["Espace de stockage plein (100 Mo).", "امتلأت مساحة التخزين (100 ميغابايت)."],
+  "Subscription required: subscribe to Rentals to make changes": ["Abonnement requis : abonnez-vous à Locations pour effectuer des modifications.", "الاشتراك مطلوب: اشترك في الكراء لإجراء التعديلات."],
+  "Plan limit reached: upgrade your Rentals plan to add more properties": ["Limite de votre formule atteinte : passez à une formule supérieure pour ajouter des biens.", "تم بلوغ حد باقتك: انتقل إلى باقة أعلى لإضافة عقارات."],
+  "Plan limit reached: upgrade your Syndic plan to add more lots": ["Limite de votre formule atteinte : passez à une formule supérieure pour ajouter des lots.", "تم بلوغ حد باقتك: انتقل إلى باقة أعلى لإضافة وحدات."],
+  "Plan limit reached: finish a file before adding another": ["Limite de votre formule atteinte : terminez un dossier avant d'en ajouter un autre.", "تم بلوغ حد باقتك: أنهِ ملفا قبل إضافة آخر."],
+  "This payment does not cover your current usage: choose a higher plan": ["Ce paiement ne couvre pas votre usage actuel : choisissez une formule supérieure.", "هذه الدفعة لا تغطي استعمالك الحالي: اختر باقة أعلى."],
+  "This payment does not cover the number of lots: choose a higher plan": ["Ce paiement ne couvre pas le nombre de lots : choisissez une formule supérieure.", "هذه الدفعة لا تغطي عدد الوحدات: اختر باقة أعلى."],
+  "No completed Pi payment found for this plan": ["Aucun paiement Pi terminé trouvé pour cette formule.", "لم يتم العثور على دفعة Pi مكتملة لهذه الباقة."],
+  "This payment was already applied": ["Ce paiement a déjà été appliqué.", "تم تطبيق هذه الدفعة من قبل."],
+  "Invalid plan": ["Formule invalide.", "باقة غير صالحة."],
   "Subscription required: renew this residence to make changes": ["Abonnement requis : renouvelez cette résidence pour effectuer des modifications.", "الاشتراك مطلوب: جدّد هذه الإقامة لإجراء تعديلات."],
   "The currency cannot be changed once charges or expenses exist": ["La devise ne peut plus être modifiée une fois des charges ou dépenses créées.", "لا يمكن تغيير العملة بعد إنشاء أعباء أو مصاريف."],
   "This Pi payment was already used": ["Ce paiement Pi a déjà été utilisé.", "تم استخدام دفعة Pi هذه من قبل."],
@@ -100,6 +108,8 @@ const FR_AR: Record<string, [string, string]> = {
 }
 
 const PATTERNS: Array<[RegExp, (m: RegExpExecArray, lang: "fr" | "ar") => string]> = [
+  [/^Free limit reached \((\d+) active files\): subscribe to add more$/, (m, l) => (l === "fr" ? `Limite gratuite atteinte (${m[1]} dossiers actifs) : abonnez-vous pour en ajouter.` : `تم بلوغ الحد المجاني (${m[1]} ملفات نشطة): اشترك لإضافة المزيد.`)],
+  [/^Storage quota reached \((\d+) MB\)(: subscribe to Extra storage for more)?$/, (m, l) => (l === "fr" ? `Espace de stockage plein (${m[1]} Mo).${m[2] ? " Abonnez-vous à « Stockage + » pour plus d'espace." : ""}` : `امتلأت مساحة التخزين (${m[1]} ميغابايت).${m[2] ? " اشترك في «تخزين إضافي» للمزيد." : ""}`)],
   [/^Limit of (\d+) (.+) reached$/, (m, l) => (l === "fr" ? `Limite atteinte : ${m[1]} maximum.` : `تم بلوغ الحد الأقصى: ${m[1]}.`)],
   [/^You already have (\d+) open tickets\. Close one first\.$/, (m, l) => (l === "fr" ? `Vous avez déjà ${m[1]} tickets ouverts. Fermez-en un d'abord.` : `لديك ${m[1]} تذاكر مفتوحة. أغلق واحدة أولًا.`)],
   [/^Between 1 and (\d+) charge lines are required$/, (m, l) => (l === "fr" ? `Entre 1 et ${m[1]} lignes de charges sont requises.` : `مطلوب من 1 إلى ${m[1]} بنود أعباء.`)],

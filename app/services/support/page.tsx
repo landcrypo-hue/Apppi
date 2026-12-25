@@ -1,5 +1,6 @@
 "use client"
 
+import { ServiceHeader } from "@/components/service-header"
 import { useState } from "react"
 import { ArrowLeft, Plus, Send } from "lucide-react"
 import { Header } from "@/components/header"
@@ -123,10 +124,7 @@ function Support() {
   const isAdmin = !!me.data?.isAdmin
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold">{t("svc.support")}</h1>
-        <p className="text-sm text-muted-foreground">{t("sup.subtitle")}</p>
-      </div>
+      <ServiceHeader art="support" title={t("svc.support")} subtitle={t("sup.subtitle")} />
       {creating ? (
         <NewTicket onCancel={() => setCreating(false)} onDone={(id) => (setCreating(false), setOpen(id))} />
       ) : (

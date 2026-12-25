@@ -1,5 +1,6 @@
 "use client"
 
+import { PlanCard } from "@/components/plan-card"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useTheme } from "next-themes"
@@ -26,6 +27,7 @@ function ProfileBody() {
 
   return (
     <div className="space-y-4">
+      <PlanCard plan="storage" always />
       <Card>
         <CardContent className="flex items-center gap-4 p-4">
           <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-xl font-bold text-primary">

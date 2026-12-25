@@ -140,11 +140,7 @@ export const DICT: Record<string, [string, string, string]> = {
   "Bonjour @{name}",
   "مرحبًا @{name}"
  ],
- "home.tagline": [
-  "Your administrative services and building management, in one place.",
-  "Vos services administratifs et la gestion de votre immeuble, au même endroit.",
-  "خدماتك الإدارية وتدبير عمارتك في مكان واحد."
- ],
+ "home.tagline": ["Procedures, documents, letters, payments and housing: all in one place.", "Démarches, documents, lettres, paiements et logement : tout au même endroit.", "مساطر ووثائق ورسائل ومدفوعات وسكن: كل شيء في مكان واحد."],
  "home.syndicHint": [
   "Manage your building",
   "Gérez votre immeuble",
@@ -205,11 +201,7 @@ export const DICT: Record<string, [string, string, string]> = {
   "Syndic & Copropriété",
   "السانديك والملكية المشتركة"
  ],
- "svc.syndic.desc": [
-  "Buildings, units, members, charges, invoices, expenses, documents",
-  "Immeubles, lots, adhérents, charges, factures, dépenses, documents",
-  "العمارات، الشقق، المنخرطون، الواجبات، الفواتير، المصاريف، الوثائق"
- ],
+ "svc.syndic.desc": ["Charges, assemblies, incidents", "Charges, AG, incidents", "التكاليف والجموع والحوادث"],
  "svc.notifications": [
   "Notifications",
   "Notifications",
@@ -225,31 +217,15 @@ export const DICT: Record<string, [string, string, string]> = {
   "Dossiers & démarches",
   "الملفات والمساطر"
  ],
- "svc.documents.desc": [
-  "Track your administrative procedures and required documents",
-  "Suivez vos démarches administratives et les pièces à fournir",
-  "تتبع مساطرك الإدارية والوثائق المطلوبة"
- ],
+ "svc.documents.desc": ["Parts, progress, deadlines", "Pièces, avancement, échéances", "الوثائق والتقدم والآجال"],
  "svc.scanner": [
   "Document scanner",
   "Scanner de documents",
   "ماسح الوثائق"
  ],
- "svc.scanner.desc": [
-  "Scan documents and convert them to PDF",
-  "Numériser des documents et les convertir en PDF",
-  "مسح المستندات وتحويلها إلى PDF"
- ],
- "svc.identity": [
-  "Identity vault",
-  "Coffre-fort d'identité",
-  "خزنة الهوية"
- ],
- "svc.identity.desc": [
-  "Encrypted storage for your documents",
-  "Stockage chiffré de vos documents",
-  "تخزين مشفّر لوثائقك"
- ],
+ "svc.scanner.desc": ["Crop and clean PDF", "Recadrage et PDF net", "اقتصاص وPDF نظيف"],
+ "svc.identity": ["Safe deposit", "Coffre-fort", "الخزنة"],
+ "svc.identity.desc": ["Encrypted on your phone", "Chiffré sur votre téléphone", "مشفّر على هاتفك"],
  "svc.company": [
   "Company lookup",
   "Recherche d'entreprise",
@@ -270,16 +246,8 @@ export const DICT: Record<string, [string, string, string]> = {
   "Vérifier numéros et adresses",
   "التحقق من الهواتف والعناوين"
  ],
- "svc.payments": [
-  "Bills & payments",
-  "Factures & paiements",
-  "الفواتير والأداءات"
- ],
- "svc.payments.desc": [
-  "Pay your bills with Pi",
-  "Payer vos factures avec Pi",
-  "أداء فواتيرك بـ Pi"
- ],
+ "svc.payments": ["Pi payments", "Paiements Pi", "مدفوعات Pi"],
+ "svc.payments.desc": ["History and receipts of your Pi payments", "Historique et reçus de vos paiements Pi", "سجل وإيصالات مدفوعاتك بعملة Pi"],
  "svc.support": [
   "Support & help",
   "Support & aide",
@@ -2348,7 +2316,7 @@ export const DICT: Record<string, [string, string, string]> = {
   "أخرى"
  ],
  "svc.rentals": ["Rentals", "Locations", "الإيجارات"],
- "svc.rentals.desc": ["Manage your rented properties, rents and receipts", "Gérez vos biens loués, loyers et quittances", "أدر عقاراتك المؤجرة والإيجارات والإيصالات"],
+ "svc.rentals.desc": ["Leases, rents, receipts", "Baux, loyers, quittances", "العقود والإيجارات والإيصالات"],
  "rent.title": ["Rental management", "Gestion locative", "إدارة الإيجارات"],
  "rent.subtitle": ["Your properties, tenants, rents due and receipts.", "Vos biens, locataires, loyers dus et quittances.", "عقاراتك ومستأجروك والإيجارات المستحقة وإيصالاتك."],
  "rent.thisMonth": ["This month", "Ce mois-ci", "هذا الشهر"],
@@ -2467,8 +2435,8 @@ export const DICT: Record<string, [string, string, string]> = {
  "rent.whatsapp": ["WhatsApp", "WhatsApp", "واتساب"],
  "rent.rentLocked": ["Rent, charges and due day cannot be changed once payments exist. End this lease and create a new one.", "Loyer, charges et jour d'échéance non modifiables dès qu'il y a des paiements. Terminez ce bail et créez-en un nouveau.", "لا يمكن تعديل الإيجار والأعباء ويوم الاستحقاق بعد وجود دفعات. أنهِ هذا العقد وأنشئ عقدًا جديدًا."],
  "common.optional": ["optional", "facultatif", "اختياري"],
- "svc.letters": ["Letters & certificates", "Lettres types", "رسائل وشهادات"],
- "svc.letters.desc": ["Ready-to-use letters as PDF: unpaid rent, notice, accommodation, syndic request", "Lettres prêtes à l'emploi en PDF : loyer impayé, préavis, hébergement, réclamation syndic", "رسائل جاهزة بصيغة PDF: إيجار غير مؤدى، إشعار، سكنى، طلب للنقابة"],
+ "svc.letters": ["Letter templates", "Lettres types", "نماذج رسائل"],
+ "svc.letters.desc": ["Notice, rent, accommodation", "Préavis, loyer, hébergement", "إشعار، كراء، إيواء"],
  "let.title": ["Letters & certificates", "Lettres types", "رسائل وشهادات"],
  "let.desc": ["Fill in a few fields and get a clean PDF in your language.", "Remplissez quelques champs et obtenez un PDF propre dans votre langue.", "املأ بعض الحقول واحصل على ملف PDF أنيق بلغتك."],
  "let.freeLeft": ["{n} free letter(s) left, then 0.25 Pi each.", "Il vous reste {n} lettre(s) gratuite(s), puis 0,25 Pi par lettre.", "تبقت لك {n} رسالة مجانية، ثم 0.25 Pi لكل رسالة."],
@@ -2512,11 +2480,67 @@ export const DICT: Record<string, [string, string, string]> = {
  "let.subjectLabel": ["Subject", "Objet", "الموضوع"],
  "let.signature": ["Signature", "Signature", "التوقيع"],
  "let.footer": ["Model letter no. {n} generated with eservices from the details entered by the sender. Not an official document.", "Lettre type n° {n} générée avec eservices à partir des informations saisies par l'expéditeur. Document non officiel.", "رسالة نموذجية رقم {n} أُنشئت عبر eservices انطلاقا من المعلومات التي أدخلها المرسل. وثيقة غير رسمية."],
- "home.lettersHint": ["Ready-made PDF letters", "Lettres PDF prêtes à l'emploi", "رسائل PDF جاهزة"],
+ "home.lettersHint": ["Notice, rent, accommodation", "Préavis, loyer, hébergement", "إشعار، كراء، إيواء"],
  "home.start": ["Get started in 3 steps", "Démarrez en 3 étapes", "ابدأ في 3 خطوات"],
  "home.start.d": ["Try the main tools. Each step opens the right page.", "Essayez les outils principaux. Chaque étape ouvre la bonne page.", "جرّب الأدوات الرئيسية. كل خطوة تفتح الصفحة المناسبة."],
  "home.dismiss": ["Hide", "Masquer", "إخفاء"],
- "home.step.syndic": ["Create your residence (syndic)", "Créez votre résidence (syndic)", "أنشئ إقامتك (النقابة)"],
+ "home.step.syndic": ["Add your home (syndic or rental)", "Ajoutez votre logement (syndic ou location)", "أضف سكنك (نقابة أو كراء)"],
  "home.step.rental": ["Add a rental property", "Ajoutez un bien en location", "أضف عقارا للكراء"],
  "home.step.letter": ["Create your first letter", "Créez votre première lettre", "أنشئ رسالتك الأولى"],
+ "plan.rentals.title": ["Rentals subscription", "Abonnement Locations", "اشتراك الكراء"],
+ "plan.procedures.title": ["More active files", "Plus de dossiers actifs", "ملفات نشطة إضافية"],
+ "plan.storage.title": ["Extra storage", "Stockage +", "تخزين إضافي"],
+ "plan.grace": ["Grace period: {n} day(s) left, until {date}. After that, a subscription is needed to make changes.", "Période de grâce : {n} jour(s) restant(s), jusqu'au {date}. Ensuite, un abonnement sera nécessaire pour modifier.", "فترة سماح: متبقي {n} يوم حتى {date}. بعدها يلزم اشتراك لإجراء التعديلات."],
+ "plan.rentals.none": ["Subscribe to add properties, leases and receipts. Your data stays readable at any time.", "Abonnez-vous pour ajouter des biens, baux et quittances. Vos données restent consultables à tout moment.", "اشترك لإضافة عقارات وعقود ووصولات. تبقى بياناتك قابلة للاطلاع في أي وقت."],
+ "plan.rentals.active": ["Active until {date} · up to {cap} properties ({used} used)", "Actif jusqu'au {date} · jusqu'à {cap} biens ({used} utilisés)", "نشط حتى {date} · حتى {cap} عقارات (مستعمل {used})"],
+ "plan.rentals.expired": ["Subscription ended on {date}. Your data is read-only until you renew.", "Abonnement terminé le {date}. Vos données sont en consultation seule jusqu'au renouvellement.", "انتهى الاشتراك في {date}. بياناتك للاطلاع فقط حتى التجديد."],
+ "plan.proc.free": ["{used} of {free} free active files used", "{used} dossiers actifs sur {free} gratuits", "استُعمل {used} من {free} ملفات نشطة مجانية"],
+ "plan.proc.active": ["Active until {date} · up to {cap} active files ({used} used)", "Actif jusqu'au {date} · jusqu'à {cap} dossiers actifs ({used} utilisés)", "نشط حتى {date} · حتى {cap} ملفا نشطا (مستعمل {used})"],
+ "plan.proc.hint": ["Finished files do not count. Subscribe to follow more files at once.", "Les dossiers terminés ne comptent pas. Abonnez-vous pour suivre plus de dossiers à la fois.", "الملفات المنتهية لا تُحتسب. اشترك لمتابعة ملفات أكثر في آن واحد."],
+ "plan.sto.free": ["{used} MB used of {limit} MB free", "{used} Mo utilisés sur {limit} Mo gratuits", "مستعمل {used} م.ب من {limit} م.ب مجانية"],
+ "plan.sto.active": ["Active until {date} · {used} MB used of {limit} MB", "Actif jusqu'au {date} · {used} Mo utilisés sur {limit} Mo", "نشط حتى {date} · مستعمل {used} م.ب من {limit} م.ب"],
+ "plan.sto.hint": ["Photos, scans and videos count. Safe deposit items stay on your phone and do not count.", "Photos, scans et vidéos comptent. Les éléments du coffre-fort restent sur votre téléphone et ne comptent pas.", "الصور والمسح والفيديو تُحتسب. عناصر الخزنة تبقى على هاتفك ولا تُحتسب."],
+ "plan.upTo.rentals": ["Up to {n} properties", "Jusqu'à {n} biens", "حتى {n} عقارات"],
+ "plan.upTo.procedures": ["Up to {n} active files", "Jusqu'à {n} dossiers actifs", "حتى {n} ملفا نشطا"],
+ "plan.upTo.storage": ["+500 MB of storage", "+500 Mo de stockage", "+500 م.ب تخزين"],
+ "plan.m1": ["1 month · {price} Pi", "1 mois · {price} Pi", "شهر · {price} Pi"],
+ "plan.m12": ["12 months · {price} Pi", "12 mois · {price} Pi", "12 شهرا · {price} Pi"],
+ "plan.subscribe": ["Subscribe", "S'abonner", "اشتراك"],
+ "plan.renew": ["Renew or upgrade", "Renouveler ou changer de formule", "جدّد أو غيّر الباقة"],
+ "plan.close": ["Close", "Fermer", "إغلاق"],
+ "plan.confirmTitle": ["Confirm subscription", "Confirmer l'abonnement", "تأكيد الاشتراك"],
+ "plan.confirmMsg": ["Pay {price} Pi for {months} month(s)? Nothing else is charged.", "Payer {price} Pi pour {months} mois ? Rien d'autre n'est débité.", "دفع {price} Pi مقابل {months} شهر؟ لن يُخصم شيء آخر."],
+ "plan.paid": ["Subscription active until {date}.", "Abonnement actif jusqu'au {date}.", "الاشتراك نشط حتى {date}."],
+ "plan.cancelled": ["Payment cancelled. Nothing was charged.", "Paiement annulé. Rien n'a été débité.", "أُلغي الدفع. لم يُخصم شيء."],
+ "plan.note": ["Payment in Pi inside Pi Browser. Reading your data is always free.", "Paiement en Pi dans Pi Browser. La consultation de vos données reste toujours gratuite.", "الدفع بعملة Pi داخل Pi Browser. الاطلاع على بياناتك مجاني دائما."],
+ "sub.planLots1": ["1 month · {price} Pi · up to {lots} lots", "1 mois · {price} Pi · jusqu'à {lots} lots", "شهر · {price} Pi · حتى {lots} وحدة"],
+ "sub.planLots12": ["12 months · {price} Pi · up to {lots} lots", "12 mois · {price} Pi · jusqu'à {lots} lots", "12 شهرا · {price} Pi · حتى {lots} وحدة"],
+ "sub.lotsInfo": ["This residence has {n} lot(s). The price depends on the number of lots.", "Cette résidence compte {n} lot(s). Le prix dépend du nombre de lots.", "تضم هذه الإقامة {n} وحدة. يعتمد السعر على عدد الوحدات."],
+ "invite.btn": ["Invite", "Inviter", "دعوة"],
+ "invite.text": ["I use eservices to manage my papers, letters, housing and payments in Pi. Try it:", "J'utilise eservices pour gérer mes papiers, lettres, logement et paiements en Pi. Essayez :", "أستعمل eservices لإدارة أوراقي ورسائلي وسكني ومدفوعاتي بعملة Pi. جرّبه:"],
+ "invite.copied": ["Link copied", "Lien copié", "تم نسخ الرابط"],
+ "home.back": ["Welcome back", "Bon retour", "مرحبا بعودتك"],
+ "home.sec.papers": ["Procedures & papers", "Démarches & papiers", "المساطر والأوراق"],
+ "home.sec.housing": ["Housing", "Logement", "السكن"],
+ "home.sec.money": ["Money & help", "Argent & aide", "المال والمساعدة"],
+ "home.tag.free5": ["5 free", "5 gratuits", "5 مجانية"],
+ "home.tag.free2": ["2 free", "2 gratuites", "2 مجانيتان"],
+ "home.tag.free50": ["50 MB free", "50 Mo gratuits", "50 م.ب مجانا"],
+ "home.tag.unlimited": ["Unlimited", "Illimité", "غير محدود"],
+ "home.tag.trial30": ["30 days free", "30 j gratuits", "30 يوما مجانا"],
+ "home.tag.from1": ["From 1 Pi / month", "Dès 1 Pi / mois", "ابتداء من 1 Pi / شهر"],
+ "home.tag.free": ["Free", "Gratuit", "مجاني"],
+ "home.step.procedure": ["Create your first file", "Créez votre premier dossier", "أنشئ ملفك الأول"],
+ "home.trust.title": ["Simple and transparent", "Simple et transparent", "بسيط وشفاف"],
+ "home.trust.1": ["Reading your data is always free.", "La consultation de vos données reste toujours gratuite.", "الاطلاع على بياناتك مجاني دائما."],
+ "home.trust.2": ["You pay in Pi only for what is useful, never by surprise.", "Vous payez en Pi seulement ce qui est utile, jamais par surprise.", "تدفع بعملة Pi فقط مقابل ما يفيدك، دون مفاجآت."],
+ "home.trust.3": ["Your sensitive papers stay encrypted on your phone.", "Vos papiers sensibles restent chiffrés sur votre téléphone.", "أوراقك الحساسة تبقى مشفرة على هاتفك."],
+ "home.trust.4": ["Letters and receipts are private models, not official documents.", "Lettres et quittances sont des modèles privés, pas des documents officiels.", "الرسائل والإيصالات نماذج خاصة وليست وثائق رسمية."],
+ "home.supportHint": ["A question? Write to us", "Une question ? Écrivez-nous", "سؤال؟ راسلنا"],
+ "pay.svc.syndic": ["Syndic subscription", "Abonnement Syndic", "اشتراك النقابة"],
+ "pay.svc.rentals": ["Rentals subscription", "Abonnement Locations", "اشتراك الكراء"],
+ "pay.svc.procedures": ["Files plan", "Formule Dossiers", "باقة الملفات"],
+ "pay.svc.storage": ["Extra storage", "Stockage +", "تخزين إضافي"],
+ "pay.svc.letter": ["Letter", "Lettre", "رسالة"],
+ "pay.svc.receipt": ["Rent receipt", "Quittance de loyer", "وصل الكراء"],
 }

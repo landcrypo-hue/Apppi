@@ -124,3 +124,12 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Service illustrations (hand-drawn style). Colors adapt to dark mode. */
+.art-svg { --ink: #13264f; --pale: #e3e9fb; --paper: #ffffff; --gold: #c8962c; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.dark .art-svg { --ink: #dbe4ff; --pale: #2a3868; --paper: #18204a; --gold: #e0b24f; }
+.art-svg .fp { fill: var(--pale); }
+.art-svg .fw { fill: var(--paper); }
+.art-svg .fg { fill: var(--gold); }
+.art-svg .fi { fill: var(--ink); stroke: none; }
+.art-svg .sg { stroke: var(--gold); }

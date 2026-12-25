@@ -3,6 +3,7 @@ import { SERVICE_PRICES } from "@/lib/server/catalog"
 import { HttpError } from "@/lib/server/errors"
 import { deleteFile } from "@/lib/server/files"
 import { dispatch, route, type Ctx, type Route, type Row } from "@/lib/server/phase4"
+import { requireRentals } from "@/lib/server/plans"
 import { notify } from "@/lib/server/notify"
 import { optDate, optStr, reqDate, reqEnum, reqId, reqInt, reqMoney, reqStr } from "@/lib/server/validate"
 
@@ -169,10 +170,11 @@ const routes: Route[] = [
       const recent = await c.db.prepare("SELECT 1 AS ok FROM notifications WHERE uid = ? AND kind = 'rent_overdue' AND link = ? AND created_at > datetime('now', '-7 days')").bind(c.user.uid, link).first()
       if (!recent) await notify(c.db, [c.user.uid], { kind: "rent_overdue", title: "Rent overdue", body: `${x.tenant}: ${x.n} month(s) late, ${(x.cents / 100).toFixed(2)} ${x.cur}`, link })
     }
-    return { properties: out, totals, freeReceiptsLeft: await freeLeft(c.db, c.user.uid), receiptPrice: SERVICE_PRICES["rent-receipt"] }
+    return { properties: out, totals, freeReceiptsLeft: 999, receiptPrice: 0 }
   }),
 
   route("POST", "/properties", 201, async (c) => {
+    await requireRentals(c, { newProperty: true })
     const name = reqStr(c.body.name, "name", 100)
     const kind = reqEnum(c.body.kind, "kind", PROPERTY_KINDS)
     const n = await c.db.prepare("SELECT COUNT(*) AS n FROM rental_properties WHERE owner_uid = ?").bind(c.user.uid).first<{ n: number }>()
@@ -191,6 +193,7 @@ const routes: Route[] = [
   }),
 
   route("PATCH", "/properties/:id", 200, async (c) => {
+    await requireRentals(c)
     const p = await ownProperty(c, reqId(c.p.id, "id"))
     const name = c.body.name === undefined ? p.name : reqStr(c.body.name, "name", 100)
     const kind = c.body.kind === undefined ? p.kind : reqEnum(c.body.kind, "kind", PROPERTY_KINDS)
@@ -211,6 +214,7 @@ const routes: Route[] = [
   }),
 
   route("POST", "/properties/:id/media", 201, async (c) => {
+    await requireRentals(c)
     const p = await ownProperty(c, reqId(c.p.id, "id"))
     const fileId = reqId(c.body.file_id, "file_id")
     const f = await c.db.prepare("SELECT mime FROM files WHERE id = ? AND owner_uid = ?").bind(fileId, c.user.uid).first<{ mime: string }>()
@@ -236,6 +240,7 @@ const routes: Route[] = [
   }),
 
   route("POST", "/properties/:id/leases", 201, async (c) => {
+    await requireRentals(c)
     const p = await ownProperty(c, reqId(c.p.id, "id"))
     const tenant = reqStr(c.body.tenant_name, "tenant_name", 100)
     const rent = reqMoney(c.body.rent, "rent")
@@ -263,10 +268,11 @@ const routes: Route[] = [
     const paid = new Map<string, number>()
     for (const p of pays) paid.set(p.period, (paid.get(p.period) ?? 0) + p.amount_cents)
     const schedule = buildSchedule(lease, paid).map((s) => ({ ...s, payments: pays.filter((p) => p.period === s.period) }))
-    return { lease, property, schedule: schedule.reverse(), summary: summarize(lease, paid), freeReceiptsLeft: await freeLeft(c.db, c.user.uid), receiptPrice: SERVICE_PRICES["rent-receipt"] }
+    return { lease, property, schedule: schedule.reverse(), summary: summarize(lease, paid), freeReceiptsLeft: 999, receiptPrice: 0 }
   }),
 
   route("PATCH", "/leases/:id", 200, async (c) => {
+    await requireRentals(c)
     const l = await ownLease(c, reqId(c.p.id, "id"))
     const tenant = c.body.tenant_name === undefined ? l.tenant_name : reqStr(c.body.tenant_name, "tenant_name", 100)
     const tphone = c.body.tenant_phone === undefined ? l.tenant_phone : phone(c.body.tenant_phone)
@@ -285,6 +291,7 @@ const routes: Route[] = [
   }),
 
   route("POST", "/leases/:id/end", 200, async (c) => {
+    await requireRentals(c)
     const l = await ownLease(c, reqId(c.p.id, "id"))
     const end = optDate(c.body.end_date, "end_date") ?? todayStr()
     if (end < l.start_date) throw new HttpError(400, "Invalid end_date: before start")
@@ -301,6 +308,7 @@ const routes: Route[] = [
   }),
 
   route("POST", "/leases/:id/payments", 201, async (c) => {
+    await requireRentals(c)
     const l = await ownLease(c, reqId(c.p.id, "id"))
     const period = reqStr(c.body.period, "period", 7)
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new HttpError(400, "Invalid period")
@@ -334,23 +342,12 @@ const routes: Route[] = [
 
   // Issues the receipt once. Free quota first; afterwards a verified Pi payment (service "rent-receipt") is required.
   route("POST", "/payments/:id/receipt", 201, async (c) => {
+    await requireRentals(c)
     const p = await ownPayment(c, reqId(c.p.id, "id"))
     const existing = await c.db.prepare("SELECT * FROM rental_receipts WHERE payment_id = ?").bind(p.id).first<Row>()
     if (existing) return { receipt: await receiptData(c, p, existing), created: false }
 
-    let piPaymentId: string | null = null
-    if ((await freeLeft(c.db, c.user.uid)) <= 0) {
-      const pid = typeof c.body.pi_payment_id === "string" ? c.body.pi_payment_id : ""
-      if (!pid) throw new HttpError(402, "Payment required")
-      const paid = await c.db
-        .prepare("SELECT payment_id FROM payments WHERE payment_id = ? AND uid = ? AND service_id = 'rent-receipt' AND status = 'completed' AND json_extract(metadata, '$.rentPaymentId') = ?")
-        .bind(pid, c.user.uid, p.id)
-        .first()
-      if (!paid) throw new HttpError(402, "No completed Pi payment found for this receipt")
-      const used = await c.db.prepare("SELECT 1 AS ok FROM rental_receipts WHERE pi_payment_id = ?").bind(pid).first()
-      if (used) throw new HttpError(409, "This Pi payment was already used")
-      piPaymentId = pid
-    }
+    const piPaymentId: string | null = null
     const id = crypto.randomUUID()
     for (let attempt = 0; attempt < 3; attempt++) {
       const mx = await c.db.prepare("SELECT COALESCE(MAX(seq), 0) AS m FROM rental_receipts WHERE owner_uid = ?").bind(c.user.uid).first<{ m: number }>()

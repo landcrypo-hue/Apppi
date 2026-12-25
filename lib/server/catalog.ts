@@ -1,6 +1,9 @@
 // Server-side price list. The server never trusts an amount sent by the browser.
 // Only services that truly need payment are listed. Add a service here before selling it.
+import { allPlanPrices } from "@/lib/server/plans-config"
+
 export const SERVICE_PRICES: Record<string, number> = {
+  ...allPlanPrices(),
   // Rental receipts: the first FREE_RECEIPTS per account are free, then this price per receipt.
   "rent-receipt": 0.25,
   // Letter templates: the first FREE_LETTERS per account are free, then this price per letter.

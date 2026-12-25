@@ -3,6 +3,7 @@ import { getDb, type D1DatabaseLike, type D1StatementLike } from "@/lib/server/c
 import { HttpError } from "@/lib/server/errors"
 import { errorResponse, readJson } from "@/lib/server/http"
 import { SERVICE_PRICES } from "@/lib/server/catalog"
+import { SYNDIC_TIERS, syndicServiceId, syndicTierFor } from "@/lib/server/plans-config"
 import { allocate } from "@/lib/server/money"
 import { notify, notifyStatements } from "@/lib/server/notify"
 import { requireUser, type PiUserInfo } from "@/lib/server/pi-api"
@@ -96,19 +97,19 @@ async function memberUids(db: D1DatabaseLike, rid: string, exceptUid?: string): 
 // ── subscription ───────────────────────────────────────────────────────────
 // Free trial of TRIAL_DAYS from creation, then one paid period per residence. Reads always work; writes need an active period.
 
-export interface SubStatus { active: boolean; until: string; trial: boolean }
+export interface SubStatus { active: boolean; until: string; trial: boolean; maxUnits: number | null }
 export async function subStatus(db: D1DatabaseLike, rid: string): Promise<SubStatus> {
   const r = await db
     .prepare(
-      `SELECT datetime(r.created_at, '+${TRIAL_DAYS} days') AS trial_until, s.active_until AS paid_until, datetime('now') AS now
+      `SELECT datetime(r.created_at, '+${TRIAL_DAYS} days') AS trial_until, s.active_until AS paid_until, s.max_units AS max_units, datetime('now') AS now
        FROM residences r LEFT JOIN syndic_subscriptions s ON s.residence_id = r.id WHERE r.id = ?`,
     )
     .bind(rid)
-    .first<{ trial_until: string; paid_until: string | null; now: string }>()
+    .first<{ trial_until: string; paid_until: string | null; max_units: number | null; now: string }>()
   if (!r) throw new HttpError(404, "Residence not found")
   const paid = r.paid_until && r.paid_until > r.trial_until ? r.paid_until : null
   const until = paid ?? r.trial_until
-  return { active: until > r.now, until, trial: !paid }
+  return { active: until > r.now, until, trial: !paid, maxUnits: paid ? r.max_units ?? SYNDIC_TIERS[0].max : null }
 }
 
 async function requireActive(c: Ctx, rid: string) {
@@ -199,10 +200,24 @@ add("PATCH", "/residences/:rid", async (c) => {
   return { ok: true }
 })
 
+async function unitCount(c: Ctx, rid: string): Promise<number> {
+  return (await c.db.prepare("SELECT COUNT(*) AS n FROM units WHERE residence_id = ?").bind(rid).first<{ n: number }>())?.n ?? 0
+}
+
 add("GET", "/residences/:rid/subscription", async (c) => {
   const { m } = await need(c)
   const st = await subStatus(c.db, c.p.rid)
-  return { subscription: st, plans: [{ id: "syndic-1m", months: 1, price: SERVICE_PRICES["syndic-1m"] }, { id: "syndic-12m", months: 12, price: SERVICE_PRICES["syndic-12m"] }], trialDays: TRIAL_DAYS, canPay: m.role === "manager" }
+  const units = await unitCount(c, c.p.rid)
+  const minTier = syndicTierFor(units)
+  const plans: Array<{ id: string; months: number; price: number; tier: number; maxUnits: number }> = []
+  SYNDIC_TIERS.forEach((t, i) => {
+    if (i + 1 < minTier) return
+    for (const months of [1, 12] as const) {
+      const id = syndicServiceId(i + 1, months)
+      plans.push({ id, months, price: SERVICE_PRICES[id], tier: i + 1, maxUnits: t.max })
+    }
+  })
+  return { subscription: st, plans, units, trialDays: TRIAL_DAYS, canPay: m.role === "manager" }
 })
 
 // Activates/extends the subscription after a completed Pi payment for service "syndic-1m" or "syndic-12m".
@@ -211,11 +226,16 @@ add("POST", "/residences/:rid/subscription", async (c) => {
   const pid = typeof c.body.pi_payment_id === "string" ? c.body.pi_payment_id : ""
   if (!pid) throw new HttpError(402, "Payment required")
   const pay = await c.db
-    .prepare("SELECT service_id FROM payments WHERE payment_id = ? AND uid = ? AND status = 'completed' AND service_id IN ('syndic-1m','syndic-12m') AND json_extract(metadata, '$.residenceId') = ?")
+    .prepare("SELECT service_id FROM payments WHERE payment_id = ? AND uid = ? AND status = 'completed' AND service_id LIKE 'syndic-%' AND json_extract(metadata, '$.residenceId') = ?")
     .bind(pid, c.user.uid, rid)
-    .first<{ service_id: keyof typeof SYNDIC_PLANS }>()
+    .first<{ service_id: string }>()
   if (!pay) throw new HttpError(402, "No completed Pi payment found for this residence")
-  const months = SYNDIC_PLANS[pay.service_id]
+  const legacy = pay.service_id in SYNDIC_PLANS
+  const mt = legacy ? null : /^syndic-t(\d+)-(1|12)m$/.exec(pay.service_id)
+  if (!legacy && !mt) throw new HttpError(402, "No completed Pi payment found for this residence")
+  const months = legacy ? SYNDIC_PLANS[pay.service_id as keyof typeof SYNDIC_PLANS] : Number(mt![2])
+  const tier = legacy ? 1 : Number(mt![1])
+  if (tier < syndicTierFor(await unitCount(c, rid)) || tier > SYNDIC_TIERS.length) throw new HttpError(402, "This payment does not cover the number of lots: choose a higher plan")
   const used = await c.db.prepare("SELECT 1 AS ok FROM syndic_subscription_payments WHERE pi_payment_id = ?").bind(pid).first()
   if (used) throw new HttpError(409, "This payment was already applied")
   const st = await subStatus(c.db, rid)
@@ -223,9 +243,9 @@ add("POST", "/residences/:rid/subscription", async (c) => {
   const until = (await c.db.prepare(`SELECT datetime(?, '+${months} months') AS u`).bind(base).first<{ u: string }>())!.u
   await c.db.batch([
     c.db.prepare("INSERT INTO syndic_subscription_payments (pi_payment_id, residence_id, uid, months) VALUES (?, ?, ?, ?)").bind(pid, rid, c.user.uid, months),
-    c.db.prepare("INSERT INTO syndic_subscriptions (residence_id, active_until) VALUES (?, ?) ON CONFLICT(residence_id) DO UPDATE SET active_until = excluded.active_until, updated_at = datetime('now')").bind(rid, until),
+    c.db.prepare("INSERT INTO syndic_subscriptions (residence_id, active_until, max_units) VALUES (?, ?, ?) ON CONFLICT(residence_id) DO UPDATE SET active_until = excluded.active_until, max_units = MAX(excluded.max_units, CASE WHEN syndic_subscriptions.active_until > datetime('now') THEN COALESCE(syndic_subscriptions.max_units, 0) ELSE 0 END), updated_at = datetime('now')").bind(rid, until, SYNDIC_TIERS[tier - 1].max),
   ])
-  return { subscription: { active: true, until, trial: false } }
+  return { subscription: { active: true, until, trial: false, maxUnits: SYNDIC_TIERS[tier - 1].max } }
 }, 201)
 
 add("DELETE", "/residences/:rid", async (c) => {
@@ -280,6 +300,8 @@ add("POST", "/residences/:rid/units", async (c) => {
   const { rid } = await need(c, true)
   const n = await c.db.prepare("SELECT COUNT(*) AS n FROM units WHERE residence_id = ?").bind(rid).first<{ n: number }>()
   if ((n?.n ?? 0) >= LIMITS.units) throw new HttpError(409, "Unit limit reached")
+  const st = await subStatus(c.db, rid)
+  if (st.maxUnits !== null && (n?.n ?? 0) + 1 > st.maxUnits) throw new HttpError(402, "Plan limit reached: upgrade your Syndic plan to add more lots")
   const number = reqStr(c.body.number, "number", 20)
   const floor = optInt(c.body.floor, "floor", -5, 100, 0)
   const kind = optEnum(c.body.kind, "kind", UNIT_KINDS, "apartment")

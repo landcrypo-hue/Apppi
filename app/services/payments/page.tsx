@@ -1,5 +1,6 @@
 "use client"
 
+import { ServiceHeader } from "@/components/service-header"
 import { Coins } from "lucide-react"
 import { Header } from "@/components/header"
 import { BottomNav } from "@/components/bottom-nav"
@@ -15,10 +16,7 @@ function Payments() {
   const d = useLoad(() => api<{ payments: Row[]; totalCompleted: number }>("/api/payments"), [])
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold">{t("pay.title")}</h1>
-        <p className="text-sm text-muted-foreground">{t("pay.subtitle")}</p>
-      </div>
+      <ServiceHeader art="paiements" title={t("pay.title")} subtitle={t("pay.subtitle")} />
       <Card>
         <CardContent className="flex items-center gap-3 p-4">
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -41,7 +39,7 @@ function Payments() {
           <Card key={p.payment_id}>
             <CardContent className="flex items-center gap-3 p-4">
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{p.memo || p.service_id}</p>
+                <p className="truncate font-medium">{serviceLabel(p.service_id, t) || p.memo || p.service_id}</p>
                 <p className="text-xs text-muted-foreground">
                   {date(p.created_at)}
                   {p.txid ? ` · ${t("pay.txid", { id: String(p.txid).slice(0, 10) })}` : ""}
@@ -64,6 +62,15 @@ function Payments() {
       </Card>
     </div>
   )
+}
+
+function serviceLabel(id: string, t: (k: string) => string): string {
+  const m = /^plan-(rentals|procedures|storage)-t\d+-(1|12)m$/.exec(id) ?? /^syndic-t\d+-(1|12)m$/.exec(id)
+  if (m) return t(id.startsWith("syndic") ? "pay.svc.syndic" : "pay.svc." + m[1])
+  if (id === "syndic-1m" || id === "syndic-12m") return t("pay.svc.syndic")
+  if (id === "letter") return t("pay.svc.letter")
+  if (id === "rent-receipt") return t("pay.svc.receipt")
+  return ""
 }
 
 export default function PaymentsPage() {

@@ -1,5 +1,6 @@
 "use client"
 
+import { ServiceHeader } from "@/components/service-header"
 import { useEffect, useState } from "react"
 import { ArrowLeft, FileText, Loader2 } from "lucide-react"
 import { Header } from "@/components/header"
@@ -82,10 +83,7 @@ export default function LettersPage() {
         <Header />
         <main className="container space-y-4 px-4 pb-24 pt-6">
           {kind && <Button variant="ghost" size="sm" onClick={() => setKind(null)}><ArrowLeft className="me-1 h-4 w-4 rtl:rotate-180" />{t("common.back")}</Button>}
-          <div>
-            <h1 className="text-2xl font-bold">{t("let.title")}</h1>
-            <p className="text-sm text-muted-foreground">{t("let.desc")}</p>
-          </div>
+          <ServiceHeader art="lettres" title={t("let.title")} subtitle={t("let.desc")} />
           <ErrorNote message={error} />
           {loading && !data ? <Loading /> : !kind ? (
             <>

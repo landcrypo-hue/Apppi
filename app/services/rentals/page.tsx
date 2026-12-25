@@ -1,5 +1,7 @@
 "use client"
 
+import { ServiceHeader } from "@/components/service-header"
+import { PlanCard } from "@/components/plan-card"
 import { useEffect, useRef, useState } from "react"
 import { ArrowLeft, Bell, Camera, ChevronRight, Film, Home, Loader2, MessageCircle, Pencil, Phone, Plus, Receipt, Trash2 } from "lucide-react"
 import { Header } from "@/components/header"
@@ -14,7 +16,6 @@ import { Card, CardContent } from "@/components/ui/card"
 import { useI18n } from "@/contexts/i18n-context"
 import { compressVideo } from "@/lib/video-compress"
 import { MAX_VIDEO_BYTES, api, fetchStoredFile, uploadFile, uploadVideo } from "@/lib/api-client"
-import { createPiPayment } from "@/lib/pi-sdk"
 import { buildReceiptPdf } from "@/lib/receipt-pdf"
 
 const KINDS = ["apartment", "house", "shop", "office", "land", "parking", "other"]
@@ -59,10 +60,7 @@ function Home_({ go }: { go: (v: View) => void }) {
   const totals: Record<string, Row> = data?.totals ?? {}
   return (
     <>
-      <div>
-        <h1 className="text-2xl font-bold">{t("rent.title")}</h1>
-        <p className="text-sm text-muted-foreground">{t("rent.subtitle")}</p>
-      </div>
+      <ServiceHeader art="locations" title={t("rent.title")} subtitle={t("rent.subtitle")} />
       <ErrorNote message={error} />
       {loading && !data ? <Loading /> : (
         <>
@@ -78,7 +76,7 @@ function Home_({ go }: { go: (v: View) => void }) {
               </CardContent>
             </Card>
           ))}
-          {data && <p className="text-xs text-muted-foreground">{t("rent.freeLeft", { n: data.freeReceiptsLeft, price: data.receiptPrice })}</p>}
+          <PlanCard plan="rentals" always onChanged={reload} />
           {props.length === 0 && !loading && <Empty text={t("rent.noProps")} />}
           {props.map((p) => (
             <Card key={p.id} className="cursor-pointer hover:bg-accent/10" onClick={() => go({ v: "prop", id: p.id })}>
@@ -258,15 +256,7 @@ function LeaseView({ id, propId, go }: { id: string; propId: string; go: (v: Vie
     setWorking(pay.id)
     try {
       if (pay.receipt_number) return await showReceipt(pay.id)
-      let piId: string | undefined
-      if ((data?.freeReceiptsLeft ?? 0) <= 0) {
-        const price = data?.receiptPrice ?? 0.25
-        if (!(await ask({ title: t("rent.payTitle"), message: t("rent.payMsg", { price }), confirmLabel: t("rent.payGo", { price }) }))) return
-        const res = await createPiPayment("rent-receipt", price, { serviceId: "rent-receipt", rentPaymentId: pay.id })
-        if (res.status !== "completed") return setMsg(t("rent.payCancelled"))
-        piId = res.identifier
-      }
-      await api(`/api/rentals/payments/${pay.id}/receipt`, { method: "POST", body: { pi_payment_id: piId } })
+      await api(`/api/rentals/payments/${pay.id}/receipt`, { method: "POST", body: {} })
       await showReceipt(pay.id)
       reload()
     } catch (e) {
@@ -306,7 +296,6 @@ function LeaseView({ id, propId, go }: { id: string; propId: string; go: (v: Vie
           </div>
           {editing && <LeaseEdit lease={l} locked={(data.schedule as Row[]).some((s: Row) => s.payments.length > 0)} onDone={() => { setEditing(false); reload() }} onCancel={() => setEditing(false)} />}
           {data.summary.overdue_count > 0 && <p className="text-sm text-destructive">{t("rent.overdueMonths", { n: data.summary.overdue_count, amount: money(data.summary.overdue_cents, cur) })}</p>}
-          <p className="text-xs text-muted-foreground">{t("rent.freeLeft", { n: data.freeReceiptsLeft, price: data.receiptPrice })}</p>
           <h2 className="font-semibold">{t("rent.schedule")}</h2>
           {(data.schedule as Row[]).map((s) => (
             <Card key={s.period}>

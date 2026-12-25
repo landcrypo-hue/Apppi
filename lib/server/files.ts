@@ -1,3 +1,4 @@
+import { assertStorage } from "@/lib/server/plans"
 import type { D1DatabaseLike } from "@/lib/server/cloudflare"
 import { HttpError } from "@/lib/server/errors"
 import type { PiUserInfo } from "@/lib/server/pi-api"
@@ -7,7 +8,6 @@ export const VIDEO_MIME = ["video/mp4", "video/webm", "video/quicktime"] as cons
 export const MAX_VIDEO_BYTES = 15 * 1024 * 1024
 export const PART_CHARS = 1_000_000 // base64 chars per part (750 KB), well under D1's 2 MB row limit
 export const MAX_BASE64_CHARS = 6_000_000 // ~4.5 MB file
-export const MAX_USER_BYTES = 100 * 1024 * 1024
 const CHUNK_CHARS = 600_000 // stays far below D1's 2 MB row limit
 
 function b64ToBytes(b64: string): Uint8Array {
@@ -56,8 +56,7 @@ export async function saveFile(
   }
   if (!magicMatches(mime, bytes)) throw new HttpError(400, "File content does not match its type")
 
-  const used = await db.prepare("SELECT COALESCE(SUM(size), 0) AS total FROM files WHERE owner_uid = ?").bind(user.uid).first<{ total: number }>()
-  if ((used?.total ?? 0) + bytes.length > MAX_USER_BYTES) throw new HttpError(413, "Storage quota reached (100 MB)")
+  await assertStorage(db, user.uid, bytes.length)
 
   const id = crypto.randomUUID()
   const chunks: string[] = []
@@ -140,8 +139,7 @@ export async function finishUpload(db: D1DatabaseLike, user: PiUserInfo, input: 
   if (Number.isFinite(expected) && expected > 0 && expected !== size) throw new HttpError(400, "Upload incomplete")
   if (size > MAX_VIDEO_BYTES) throw new HttpError(413, "Video too large (max 15 MB)")
   if (!magicMatches(mime, b64ToBytes(parts[0].data.slice(0, 16)))) throw new HttpError(400, "File content does not match its type")
-  const used = await db.prepare("SELECT COALESCE(SUM(size), 0) AS total FROM files WHERE owner_uid = ?").bind(user.uid).first<{ total: number }>()
-  if ((used?.total ?? 0) + size > MAX_USER_BYTES) throw new HttpError(413, "Storage quota reached (100 MB)")
+  await assertStorage(db, user.uid, size)
   const id = crypto.randomUUID()
   await db.batch([
     db.prepare("INSERT INTO files (id, owner_uid, name, mime, size, chunks) VALUES (?, ?, ?, ?, ?, ?)").bind(id, user.uid, name, mime, size, parts.length),

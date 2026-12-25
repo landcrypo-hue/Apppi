@@ -18,6 +18,7 @@ export function SubscriptionCard({ rid, role, sub, onChanged }: { rid: string; r
   const ask = useConfirm()
   const [open, setOpen] = useState(false)
   const [plans, setPlans] = useState<Row[] | null>(null)
+  const [units, setUnits] = useState<number | null>(null)
   const [busy, setBusy] = useState("")
   const [err, setErr] = useState("")
   const [msg, setMsg] = useState("")
@@ -29,7 +30,9 @@ export function SubscriptionCard({ rid, role, sub, onChanged }: { rid: string; r
     setOpen(true)
     if (!plans) {
       try {
-        setPlans((await api(`/api/syndic/residences/${rid}/subscription`)).plans)
+        const r = await api(`/api/syndic/residences/${rid}/subscription`)
+        setPlans(r.plans)
+        setUnits(r.units)
       } catch (e) {
         setErr((e as Error).message)
       }
@@ -69,9 +72,10 @@ export function SubscriptionCard({ rid, role, sub, onChanged }: { rid: string; r
               {(plans ?? []).map((p) => (
                 <Button key={p.id} className="h-auto w-full whitespace-normal py-3" variant={p.months === 12 ? "default" : "outline"} disabled={!!busy} onClick={() => pay(p)}>
                   {busy === p.id && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
-                  {t(p.months === 12 ? "sub.plan12" : "sub.plan1", { price: p.price })}
+                  {t(p.months === 12 ? "sub.planLots12" : "sub.planLots1", { price: p.price, lots: p.maxUnits })}
                 </Button>
               ))}
+              {units !== null && <p className="text-xs text-muted-foreground">{t("sub.lotsInfo", { n: units })}</p>}
               <p className="text-xs text-muted-foreground">{t("sub.hint")}</p>
             </div>
           ) : (

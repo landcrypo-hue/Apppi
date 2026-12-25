@@ -69,7 +69,8 @@ export async function uploadFile(file: File): Promise<{ id: string; name: string
 }
 
 export const MAX_VIDEO_BYTES = 15 * 1024 * 1024
-const PART_BYTES = 450_000 // multiple of 3 so each base64 part decodes on its own (<= 600000 chars)
+const PART_BYTES = 750_000 // multiple of 3 so each base64 part decodes on its own (<= 1,000,000 chars)
+const PARALLEL = 3
 
 function toBase64(bytes: Uint8Array): string {
   let bin = ""
@@ -83,11 +84,19 @@ export async function uploadVideo(file: File, onProgress?: (pct: number) => void
   if (file.size > MAX_VIDEO_BYTES) throw new Error("FILE_TOO_LARGE")
   const uploadId = crypto.randomUUID()
   const total = Math.ceil(file.size / PART_BYTES)
-  for (let i = 0; i < total; i++) {
-    const buf = new Uint8Array(await file.slice(i * PART_BYTES, (i + 1) * PART_BYTES).arrayBuffer())
-    await api("/api/files/upload", { method: "POST", body: { action: "part", upload_id: uploadId, idx: i, data: toBase64(buf) } })
-    onProgress?.(Math.round(((i + 1) / total) * 100))
+  let next = 0
+  let done = 0
+  // Several parts travel at once: far fewer waiting round trips on a mobile connection.
+  const worker = async () => {
+    while (true) {
+      const i = next++
+      if (i >= total) return
+      const buf = new Uint8Array(await file.slice(i * PART_BYTES, (i + 1) * PART_BYTES).arrayBuffer())
+      await api("/api/files/upload", { method: "POST", body: { action: "part", upload_id: uploadId, idx: i, data: toBase64(buf) } })
+      onProgress?.(Math.round((++done / total) * 100))
+    }
   }
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, total) }, worker))
   const res = await api<{ file: { id: string; name: string; mime: string; size: number } }>("/api/files/upload", {
     method: "POST",
     body: { action: "finish", upload_id: uploadId, name: file.name || "video.mp4", mime, size: file.size },

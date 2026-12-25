@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { useI18n } from "@/contexts/i18n-context"
+import { compressVideo } from "@/lib/video-compress"
 import { MAX_VIDEO_BYTES, api, fetchStoredFile, uploadFile, uploadVideo } from "@/lib/api-client"
 import { createPiPayment } from "@/lib/pi-sdk"
 import { buildReceiptPdf } from "@/lib/receipt-pdf"
@@ -376,6 +377,7 @@ function PaymentForm({ lease, row, onDone, onCancel }: { lease: Row; row: Row; o
   )
 }
 
+const MAX_RAW_VIDEO = 80 * 1024 * 1024
 const MEDIA_CATS = ["general", "entry", "exit", "damage"]
 
 function Thumb({ m, onOpen }: { m: Row; onOpen: () => void }) {
@@ -418,6 +420,7 @@ function MediaSection({ propertyId, media, onChanged }: { propertyId: string; me
   const [category, setCategory] = useState("general")
   const [caption, setCaption] = useState("")
   const [progress, setProgress] = useState<number | null>(null)
+  const [phase, setPhase] = useState("")
   const [err, setErr] = useState("")
   const [view, setView] = useState<{ m: Row; bytes: Uint8Array; mime: string } | null>(null)
   const [filter, setFilter] = useState("all")
@@ -444,14 +447,24 @@ function MediaSection({ propertyId, media, onChanged }: { propertyId: string; me
   const onVideo = async (f: File | undefined) => {
     if (!f) return
     setErr("")
-    if (f.size > MAX_VIDEO_BYTES) return setErr(t("rent.videoTooLarge"))
+    if (f.size > MAX_RAW_VIDEO) return setErr(t("rent.videoTooLarge"))
     setProgress(0)
     try {
-      await attach((await uploadVideo(f, setProgress)).id)
+      let toSend = f
+      if (f.size > 2_500_000) {
+        setPhase("compress")
+        const small = await compressVideo(f, setProgress)
+        if (small) toSend = small
+      }
+      if (toSend.size > MAX_VIDEO_BYTES) return setErr(t("rent.videoTooLarge"))
+      setPhase("upload")
+      setProgress(0)
+      await attach((await uploadVideo(toSend, setProgress)).id)
     } catch (e) {
       setErr((e as Error).message === "FILE_TOO_LARGE" ? t("rent.videoTooLarge") : (e as Error).message)
     } finally {
       setProgress(null)
+      setPhase("")
       if (videoRef.current) videoRef.current.value = ""
     }
   }
@@ -491,7 +504,7 @@ function MediaSection({ propertyId, media, onChanged }: { propertyId: string; me
           <input ref={photoRef} type="file" accept="image/*" hidden onChange={(e) => onPhoto(e.target.files?.[0])} />
           <input ref={videoRef} type="file" accept="video/*" hidden onChange={(e) => onVideo(e.target.files?.[0])} />
           <p className="text-xs text-muted-foreground">{t("rent.videoLimit")}</p>
-          {progress !== null && <p className="text-sm">{t("rent.uploading", { n: progress })}</p>}
+          {progress !== null && <p className="text-sm">{phase === "compress" ? t("rent.compressing", { n: progress }) : t("rent.uploading", { n: progress })}</p>}
           <ErrorNote message={err} />
         </CardContent>
       </Card>

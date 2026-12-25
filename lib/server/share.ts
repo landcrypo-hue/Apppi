@@ -54,3 +54,14 @@ export async function readShare(db: D1DatabaseLike, tok: string) {
   if (!file) throw new HttpError(404, "Link not found or expired")
   return file
 }
+
+// Metadata only (no file bytes) for the landing page.
+export async function readShareMeta(db: D1DatabaseLike, tok: string): Promise<{ name: string; mime: string; size: number; minutesLeft: number }> {
+  if (!/^[0-9a-f]{48}$/.test(tok)) throw new HttpError(404, "Link not found or expired")
+  const row = await db
+    .prepare("SELECT f.name, f.mime, f.size, CAST((julianday(s.expires_at) - julianday('now')) * 1440 AS INTEGER) AS left FROM file_shares s JOIN files f ON f.id = s.file_id WHERE s.token = ? AND s.expires_at > datetime('now')")
+    .bind(tok)
+    .first<{ name: string; mime: string; size: number; left: number }>()
+  if (!row) throw new HttpError(404, "Link not found or expired")
+  return { name: row.name, mime: row.mime, size: row.size, minutesLeft: Math.max(1, row.left) }
+}

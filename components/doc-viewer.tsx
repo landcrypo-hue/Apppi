@@ -17,7 +17,7 @@ const EXT: Record<string, string> = { "application/pdf": "pdf", "image/jpeg": "j
 // save or share in-memory files, so there the main button opens a private 10-minute link in the phone's own
 // browser, from where the file can be saved or shared. When `fileId` is given the server copies that stored file.
 export function DocViewer({ title, mime, bytes, onClose, actions, fileId }: { title: string; mime: string; bytes: Uint8Array; onClose: () => void; actions?: ReactNode; fileId?: string }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const [urls, setUrls] = useState<string[]>([])
   const [note, setNote] = useState("")
   const [busy, setBusy] = useState(false)
@@ -54,9 +54,10 @@ export function DocViewer({ title, mime, bytes, onClose, actions, fileId }: { ti
         body = { name: fname, mime, data: btoa(bin) }
       }
       const r = await api<{ url: string; expiresInMinutes: number }>("/api/share", { method: "POST", body })
+      const link = `${r.url}?l=${lang}`
       const sdk = (window as any).Pi
-      if (sdk && typeof sdk.openUrlInSystemBrowser === "function") sdk.openUrlInSystemBrowser(r.url)
-      else if (!window.open(r.url, "_blank")) window.location.href = r.url
+      if (sdk && typeof sdk.openUrlInSystemBrowser === "function") sdk.openUrlInSystemBrowser(link)
+      else if (!window.open(link, "_blank")) window.location.href = link
       setNote(t("doc.linkOpened", { n: r.expiresInMinutes }))
     } catch (e) {
       setNote((e as Error).message || t("doc.linkFail"))

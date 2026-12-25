@@ -2454,10 +2454,11 @@ export const DICT: Record<string, [string, string, string]> = {
  "rent.mediaCat.exit": ["Move-out inspection", "État des lieux de sortie", "معاينة الخروج"],
  "rent.mediaCat.damage": ["Damage", "Dégâts", "أضرار"],
  "rent.mediaNone": ["No photo or video yet.", "Aucune photo ni vidéo pour l'instant.", "لا توجد صور أو فيديوهات بعد."],
- "rent.videoLimit": ["Videos: 15 MB max (about 15 seconds).", "Vidéos : 15 Mo maximum (environ 15 secondes).", "الفيديو: 15 ميغابايت كحد أقصى (حوالي 15 ثانية)."],
+ "rent.videoLimit": ["Videos are shrunk automatically before upload (15 MB max after, about 30 seconds).", "Les vidéos sont réduites automatiquement avant l'envoi (15 Mo max après, environ 30 secondes).", "يتم تصغير الفيديو تلقائيًا قبل الرفع (15 ميغابايت كحد أقصى بعد ذلك، حوالي 30 ثانية)."],
  "rent.uploading": ["Uploading… {n}%", "Envoi… {n} %", "جارٍ الرفع… {n}%"],
  "rent.deleteMedia": ["Delete this photo/video", "Supprimer cette photo/vidéo", "حذف هذه الصورة/الفيديو"],
  "rent.videoTooLarge": ["Video too large (15 MB max). Record a shorter clip.", "Vidéo trop lourde (15 Mo max). Filmez un clip plus court.", "الفيديو كبير جدًا (15 ميغابايت كحد أقصى). صوّر مقطعًا أقصر."],
  "rent.mediaCaption": ["Caption (optional)", "Légende (facultatif)", "تعليق (اختياري)"],
  "rent.filterAll": ["All", "Tout", "الكل"],
+ "rent.compressing": ["Optimizing video… {n}%", "Optimisation de la vidéo… {n} %", "جارٍ تحسين الفيديو… {n}%"],
 }

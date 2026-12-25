@@ -5,7 +5,7 @@ import type { PiUserInfo } from "@/lib/server/pi-api"
 export const ALLOWED_MIME = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const
 export const VIDEO_MIME = ["video/mp4", "video/webm", "video/quicktime"] as const
 export const MAX_VIDEO_BYTES = 15 * 1024 * 1024
-export const PART_CHARS = 600_000
+export const PART_CHARS = 1_000_000 // base64 chars per part (750 KB), well under D1's 2 MB row limit
 export const MAX_BASE64_CHARS = 6_000_000 // ~4.5 MB file
 export const MAX_USER_BYTES = 100 * 1024 * 1024
 const CHUNK_CHARS = 600_000 // stays far below D1's 2 MB row limit
@@ -112,9 +112,10 @@ export async function uploadPart(db: D1DatabaseLike, user: PiUserInfo, input: Re
   const data = typeof input.data === "string" ? input.data : ""
   if (!data || data.length > PART_CHARS) throw new HttpError(413, "Part too large")
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new HttpError(400, "Invalid file data")
-  const owner = await db.prepare("SELECT owner_uid FROM upload_parts WHERE upload_id = ? LIMIT 1").bind(uploadId).first<{ owner_uid: string }>()
-  if (owner && owner.owner_uid !== user.uid) throw new HttpError(403, "Invalid upload")
-  await db.prepare("DELETE FROM upload_parts WHERE created_at < datetime('now', '-1 day')").run()
+  // One statement per part (fast): the insert is refused if another user already owns this upload id.
+  const taken = await db.prepare("SELECT 1 AS ok FROM upload_parts WHERE upload_id = ? AND owner_uid <> ? LIMIT 1").bind(uploadId, user.uid).first()
+  if (taken) throw new HttpError(403, "Invalid upload")
+  if (idx === 0) await db.prepare("DELETE FROM upload_parts WHERE created_at < datetime('now', '-1 day')").run()
   await db.prepare("INSERT OR REPLACE INTO upload_parts (upload_id, idx, data, owner_uid) VALUES (?, ?, ?, ?)").bind(uploadId, idx, data, user.uid).run()
   return { ok: true }
 }

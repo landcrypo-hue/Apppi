@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Bell, Building2, ChevronRight, KeyRound, LayoutGrid, ScanLine, User } from "lucide-react"
+import { Bell, Building2, CheckCircle2, ChevronRight, Circle, FileText, KeyRound, LayoutGrid, ScanLine, Sparkles, User } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -24,6 +24,7 @@ function Tiles() {
   const tiles = [
     { href: "/services/syndic", icon: Building2, label: t("nav.syndic"), hint: t("home.syndicHint") },
     { href: "/services/rentals", icon: KeyRound, label: t("svc.rentals"), hint: t("svc.rentals.desc") },
+    { href: "/services/letters", icon: FileText, label: t("svc.letters"), hint: t("home.lettersHint") },
     { href: "/services/scanner", icon: ScanLine, label: t("svc.scanner"), hint: t("svc.scanner.desc") },
     { href: "/notifications", icon: Bell, label: t("nav.notifications"), hint: unread ? t("home.unread", { n: unread }) : t("home.allRead") },
     { href: "/services", icon: LayoutGrid, label: t("nav.services"), hint: t("home.servicesHint") },
@@ -32,9 +33,9 @@ function Tiles() {
   return (
     <div className="grid grid-cols-2 gap-3">
       {tiles.map((x) => (
-        <Card key={x.href} className="cursor-pointer transition-colors hover:bg-accent/10" onClick={() => router.push(x.href)}>
+        <Card key={x.href} className="cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98]" onClick={() => router.push(x.href)}>
           <CardContent className="space-y-2 p-4">
-            <x.icon className="h-6 w-6 text-primary" />
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10"><x.icon className="h-5 w-5 text-primary" /></span>
             <p className="font-semibold">{x.label}</p>
             <p className="text-xs text-muted-foreground">{x.hint}</p>
           </CardContent>
@@ -134,16 +135,60 @@ function MyRentals() {
   )
 }
 
+const START_KEY = "eservices_start_hidden"
+
+function GettingStarted() {
+  const router = useRouter()
+  const { t } = useI18n()
+  const [hidden, setHidden] = useState(true)
+  const [done, setDone] = useState<{ syndic: boolean; rental: boolean; letter: boolean }>({ syndic: false, rental: false, letter: false })
+  useEffect(() => {
+    try { setHidden(localStorage.getItem(START_KEY) === "1") } catch { setHidden(false) }
+    Promise.all([
+      api<{ residences: unknown[] }>("/api/syndic/residences").then((d) => d.residences.length > 0).catch(() => false),
+      api<{ properties: unknown[] }>("/api/rentals/overview").then((d) => d.properties.length > 0).catch(() => false),
+      api<{ letters: unknown[] }>("/api/letters").then((d) => d.letters.length > 0).catch(() => false),
+    ]).then(([syndic, rental, letter]) => setDone({ syndic, rental, letter }))
+  }, [])
+  if (hidden) return null
+  const steps = [
+    { key: "syndic", href: "/services/syndic", ok: done.syndic },
+    { key: "rental", href: "/services/rentals", ok: done.rental },
+    { key: "letter", href: "/services/letters", ok: done.letter },
+  ] as const
+  const left = steps.filter((x) => !x.ok).length
+  if (left === 0) return null
+  return (
+    <Card className="border-primary/30 bg-gradient-to-br from-primary/10 to-transparent">
+      <CardContent className="space-y-3 p-4">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-2"><Sparkles className="h-5 w-5 text-primary" /><p className="font-semibold">{t("home.start")}</p></div>
+          <button type="button" className="text-xs text-muted-foreground underline" onClick={() => { try { localStorage.setItem(START_KEY, "1") } catch {} setHidden(true) }}>{t("home.dismiss")}</button>
+        </div>
+        <p className="text-xs text-muted-foreground">{t("home.start.d")}</p>
+        {steps.map((x) => (
+          <button key={x.key} type="button" onClick={() => router.push(x.href)} className="flex w-full items-center gap-3 rounded-lg border bg-background p-3 text-start">
+            {x.ok ? <CheckCircle2 className="h-5 w-5 shrink-0 text-green-600" /> : <Circle className="h-5 w-5 shrink-0 text-muted-foreground" />}
+            <span className={x.ok ? "text-sm text-muted-foreground line-through" : "text-sm font-medium"}>{t("home.step." + x.key)}</span>
+            <ChevronRight className="ms-auto h-4 w-4 text-muted-foreground rtl:rotate-180" />
+          </button>
+        ))}
+      </CardContent>
+    </Card>
+  )
+}
+
 export function HomeDashboard() {
   const { t } = useI18n()
   const { userData } = usePiAuth()
   return (
     <div className="space-y-6">
-      <div>
+      <div className="rounded-2xl bg-gradient-to-br from-primary to-primary/70 p-5 text-primary-foreground shadow-sm">
         <h1 className="text-2xl font-bold">{userData ? t("home.hello", { name: userData.username }) : "Eservices"}</h1>
-        <p className="text-sm text-muted-foreground">{t("home.tagline")}</p>
+        <p className="mt-1 text-sm opacity-90">{t("home.tagline")}</p>
       </div>
       <RequireAuth>
+        <GettingStarted />
         <Tiles />
         <MyResidences />
         <MyRentals />

@@ -11,6 +11,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { useI18n } from "@/contexts/i18n-context"
 import { usePiAuth } from "@/contexts/pi-auth-context"
 import { api } from "@/lib/api-client"
+import { localizeNotification } from "@/lib/error-i18n"
 
 interface Item { id: number; kind: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string }
 
@@ -51,7 +52,9 @@ function NotificationsList() {
       {items && items.length === 0 && (
         <Card><CardContent className="flex flex-col items-center gap-2 p-8 text-muted-foreground"><Bell className="h-8 w-8" />{t("notif.empty")}</CardContent></Card>
       )}
-      {items?.map((n) => (
+      {items?.map((raw) => {
+        const n = { ...raw, ...localizeNotification(raw.title, raw.body) }
+        return (
         <Card key={n.id} className={n.read_at ? "opacity-70" : "border-primary/40"}>
           <CardContent className="p-0">
             <button type="button" className="w-full p-4 text-start" onClick={() => open(n)}>
@@ -64,7 +67,8 @@ function NotificationsList() {
             </button>
           </CardContent>
         </Card>
-      ))}
+        )
+      })}
     </div>
   )
 }

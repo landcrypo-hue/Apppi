@@ -93,6 +93,8 @@ const FR_AR: Record<string, [string, string]> = {
   "Video type not allowed (MP4, WebM or MOV)": ["Type de vidéo non autorisé (MP4, WebM ou MOV).", "نوع الفيديو غير مسموح (MP4 أو WebM أو MOV)."],
   "You cannot vote on your own place": ["Vous ne pouvez pas voter pour votre propre lieu.", "لا يمكنك التصويت على مكانك."],
   "The rent cannot be changed once payments are recorded: end this lease and create a new one": ["Le loyer ne peut plus être modifié une fois des paiements enregistrés : terminez ce bail et créez-en un nouveau.", "لا يمكن تعديل الإيجار بعد تسجيل دفعات: أنهِ هذا العقد وأنشئ عقدًا جديدًا."],
+  "No completed Pi payment found for this letter": ["Aucun paiement Pi terminé trouvé pour cette lettre.", "لم يتم العثور على دفعة Pi مكتملة لهذه الرسالة."],
+  "Could not register the letter": ["Impossible d'enregistrer la lettre.", "تعذر تسجيل الرسالة."],
   "Internal server error": ["Erreur du serveur. Réessayez dans un instant.", "خطأ في الخادم. حاول بعد قليل."],
   "Server is not configured yet. Please try again later.": ["Le serveur n'est pas encore configuré. Réessayez plus tard.", "الخادم غير مهيأ بعد. حاول لاحقًا."],
 }
@@ -127,3 +129,32 @@ export function localizeError(message: string, lang: "en" | "fr" | "ar" = curren
   return message
 }
 export const KNOWN_ERRORS = Object.keys(FR_AR)
+
+const NOTICE_TITLES: Record<string, [string, string]> = {
+  "Rent overdue": ["Loyer en retard", "إيجار متأخر"],
+  "Added to a residence": ["Vous avez été ajouté à une résidence", "تمت إضافتك إلى إقامة"],
+  "New charge call": ["Nouvel appel de charges", "نداء جديد لأداء التكاليف"],
+  "Payment recorded": ["Paiement enregistré", "تم تسجيل دفعة"],
+  "New document": ["Nouveau document", "وثيقة جديدة"],
+  "New incident reported": ["Nouvel incident signalé", "تم التبليغ عن حادث جديد"],
+  "Incident updated": ["Incident mis à jour", "تم تحديث الحادث"],
+  "Meeting scheduled": ["Réunion programmée", "تمت برمجة اجتماع"],
+  "New support ticket": ["Nouveau ticket support", "تذكرة دعم جديدة"],
+  "Reply to your support ticket": ["Réponse à votre ticket support", "رد على تذكرة الدعم الخاصة بك"],
+  "New reply on a ticket": ["Nouvelle réponse sur un ticket", "رد جديد على تذكرة"],
+  "Your support ticket was closed": ["Votre ticket support a été clôturé", "تم إغلاق تذكرة الدعم الخاصة بك"],
+}
+// Notifications are stored in English by the server; they are translated when displayed.
+export function localizeNotification(title: string, body: string | null, lang: "en" | "fr" | "ar" = currentLang()): { title: string; body: string | null } {
+  if (lang === "en") return { title, body }
+  const i = lang === "fr" ? 0 : 1
+  const tt = NOTICE_TITLES[title]?.[i] ?? title
+  let b = body
+  if (b) {
+    let m = /^(.*): (\d+) month\(s\) late, (.+)$/.exec(b)
+    if (m) b = lang === "fr" ? `${m[1]} : ${m[2]} mois de retard, ${m[3]}` : `${m[1]}: ${m[2]} أشهر تأخير، ${m[3]}`
+    else if ((m = /^(.*) - due (.+)$/.exec(b))) b = lang === "fr" ? `${m[1]} - échéance ${m[2]}` : `${m[1]} - الاستحقاق ${m[2]}`
+    else if ((m = /^(.*) - receipt (.+)$/.exec(b))) b = lang === "fr" ? `${m[1]} - reçu ${m[2]}` : `${m[1]} - الإيصال ${m[2]}`
+  }
+  return { title: tt, body: b }
+}

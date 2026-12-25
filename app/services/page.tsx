@@ -13,6 +13,7 @@ const SERVICES = [
   { key: "syndic", href: "/services/syndic", icon: Building2, status: "live" },
   { key: "notifications", href: "/notifications", icon: Bell, status: "live" },
   { key: "rentals", href: "/services/rentals", icon: KeyRound, status: "live" },
+  { key: "letters", href: "/services/letters", icon: FileText, status: "live" },
   { key: "documents", href: "/services/documents", icon: FileText, status: "live" },
   { key: "scanner", href: "/services/scanner", icon: ScanLine, status: "live" },
   { key: "identity", href: "/services/identity", icon: IdCard, status: "live" },

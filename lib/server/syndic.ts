@@ -5,6 +5,7 @@ import { errorResponse, readJson } from "@/lib/server/http"
 import { SERVICE_PRICES } from "@/lib/server/catalog"
 import { SYNDIC_TIERS, syndicServiceId, syndicTierFor } from "@/lib/server/plans-config"
 import { allocate } from "@/lib/server/money"
+import { getPortalToken, revokePortalLink, setPortalLink } from "@/lib/server/portal-owner"
 import { notify, notifyStatements } from "@/lib/server/notify"
 import { requireUser, type PiUserInfo } from "@/lib/server/pi-api"
 import {
@@ -254,6 +255,8 @@ add("DELETE", "/residences/:rid", async (c) => {
   if (c.q.get("confirm") !== name) throw new HttpError(400, "Type the residence name to confirm deletion")
   const by = (sql: string) => c.db.prepare(sql).bind(rid)
   await c.db.batch([
+    c.db.prepare("DELETE FROM portal_links WHERE kind = 'member' AND ref_id IN (SELECT id FROM syndic_members WHERE residence_id = ?)").bind(rid),
+    c.db.prepare("DELETE FROM portal_requests WHERE kind = 'member' AND ref_id IN (SELECT id FROM syndic_members WHERE residence_id = ?)").bind(rid),
     c.db.prepare("DELETE FROM invoice_lines WHERE invoice_id IN (SELECT id FROM invoices WHERE residence_id = ?)").bind(rid),
     c.db.prepare("DELETE FROM charge_lines WHERE call_id IN (SELECT id FROM charge_calls WHERE residence_id = ?)").bind(rid),
     by("DELETE FROM syndic_payments WHERE residence_id = ?"),
@@ -417,8 +420,32 @@ add("DELETE", "/residences/:rid/members/:mid", async (c) => {
   if (cur.role === "manager" && (await managerCount(c, rid)) <= 1) throw new HttpError(409, "At least one manager is required")
   await c.db.batch([
     c.db.prepare("UPDATE units SET owner_member_id = NULL WHERE owner_member_id = ? AND residence_id = ?").bind(mid, rid),
+    c.db.prepare("DELETE FROM portal_links WHERE kind = 'member' AND ref_id = ?").bind(mid),
+    c.db.prepare("DELETE FROM portal_requests WHERE kind = 'member' AND ref_id = ?").bind(mid),
     c.db.prepare("DELETE FROM syndic_members WHERE id = ? AND residence_id = ?").bind(mid, rid),
   ])
+  return { ok: true }
+})
+
+// Private read-only portal link for one member (owner / tenant), managed by a manager.
+async function portalMember(c: Ctx): Promise<{ rid: string; mid: string }> {
+  const { rid } = await need(c, true)
+  const mid = reqId(c.p.mid, "member")
+  const m = await c.db.prepare("SELECT 1 AS ok FROM syndic_members WHERE id = ? AND residence_id = ?").bind(mid, rid).first()
+  if (!m) throw new HttpError(404, "Member not found")
+  return { rid, mid }
+}
+add("GET", "/residences/:rid/members/:mid/portal", async (c) => {
+  const { mid } = await portalMember(c)
+  return { token: await getPortalToken(c.db, "member", mid) }
+})
+add("POST", "/residences/:rid/members/:mid/portal", async (c) => {
+  const { mid } = await portalMember(c)
+  return { token: await setPortalLink(c.db, "member", mid, c.user.uid) }
+}, 201)
+add("DELETE", "/residences/:rid/members/:mid/portal", async (c) => {
+  const { mid } = await portalMember(c)
+  await revokePortalLink(c.db, "member", mid)
   return { ok: true }
 })
 

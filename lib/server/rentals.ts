@@ -3,6 +3,7 @@ import { SERVICE_PRICES } from "@/lib/server/catalog"
 import { HttpError } from "@/lib/server/errors"
 import { deleteFile } from "@/lib/server/files"
 import { dispatch, route, type Ctx, type Route, type Row } from "@/lib/server/phase4"
+import { portalOwnerRoutes, removePortal } from "@/lib/server/portal-owner"
 import { inspectionRoutes, removeInspections } from "@/lib/server/inspections"
 import { requireRentals } from "@/lib/server/plans"
 import { optDate, optStr, reqDate, reqEnum, reqId, reqInt, reqMoney, reqStr } from "@/lib/server/validate"
@@ -142,6 +143,7 @@ async function freeLeft(db: D1DatabaseLike, uid: string): Promise<number> {
 
 const routes: Route[] = [
   ...inspectionRoutes,
+  ...portalOwnerRoutes,
   route("GET", "/overview", 200, async (c) => {
     const props = (await c.db.prepare("SELECT * FROM rental_properties WHERE owner_uid = ? ORDER BY created_at DESC").bind(c.user.uid).all<Row>()).results ?? []
     const leases = (await c.db.prepare("SELECT * FROM rental_leases WHERE owner_uid = ?").bind(c.user.uid).all<Row>()).results ?? []
@@ -320,6 +322,7 @@ const routes: Route[] = [
     const n = await c.db.prepare("SELECT COUNT(*) AS n FROM rental_payments WHERE lease_id = ?").bind(l.id).first<{ n: number }>()
     if ((n?.n ?? 0) > 0) throw new HttpError(409, "This lease has recorded payments: end it instead of deleting it")
     await removeInspections(c.db, c.user.uid, "lease_id", l.id)
+    await removePortal(c.db, "lease", l.id)
     await c.db.prepare("DELETE FROM rental_leases WHERE id = ?").bind(l.id).run()
     return { ok: true }
   }),

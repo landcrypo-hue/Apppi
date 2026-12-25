@@ -1,12 +1,13 @@
 "use client"
 
 import { useState } from "react"
-import { Trash2 } from "lucide-react"
+import { Link2, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { useI18n } from "@/contexts/i18n-context"
 import { useConfirm } from "@/components/confirm-dialog"
+import { PortalCard } from "@/components/portal/portal-card"
 import { api } from "@/lib/api-client"
 import { Empty, ErrorNote, Field, Loading, UNIT_KINDS, inputCls, num, useBusy, useLoad, type Row, type TabProps } from "./common"
 
@@ -144,6 +145,7 @@ export function MembersTab({ rid, role }: TabProps) {
   const members = useLoad(() => api<{ members: Row[] }>(`/api/syndic/residences/${rid}/members`), [rid])
   const { busy, err, run } = useBusy()
   const [f, setF] = useState({ full_name: "", pi_username: "", phone: "", email: "", role: "owner" })
+  const [portal, setPortal] = useState<string | null>(null)
 
   const add = () =>
     run(
@@ -174,16 +176,24 @@ export function MembersTab({ rid, role }: TabProps) {
       )}
       {members.loading ? <Loading /> : (members.data?.members ?? []).length === 0 ? <Empty text={t("syn.noMembers")} /> : (
         (members.data?.members ?? []).map((m) => (
-          <Card key={m.id}>
+          <div key={m.id} className="space-y-2">
+          <Card>
             <CardContent className="flex items-start justify-between gap-2 p-3">
               <div className="min-w-0">
                 <p className="font-semibold">{m.full_name} <Badge variant="secondary" className="ms-1">{t("role." + m.role)}</Badge></p>
                 {mgr && <p className="text-xs text-muted-foreground">{[m.pi_username ? "@" + m.pi_username : null, m.phone, m.email].filter(Boolean).join(" · ")}</p>}
                 {mgr && m.pi_username && <p className="text-xs">{m.linked ? "✓ " + t("syn.linked") : t("syn.waitingLogin")}</p>}
               </div>
-              {mgr && <Button variant="ghost" size="icon" onClick={() => del(m.id)} aria-label={t("common.delete")}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
+              {mgr && (
+                <div className="flex shrink-0">
+                  <Button variant="ghost" size="icon" onClick={() => setPortal(portal === m.id ? null : m.id)} aria-label={t("portal.titleMember")}><Link2 className="h-4 w-4 text-primary" /></Button>
+                  <Button variant="ghost" size="icon" onClick={() => del(m.id)} aria-label={t("common.delete")}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                </div>
+              )}
             </CardContent>
           </Card>
+          {mgr && portal === m.id && <PortalCard base={`/api/syndic/residences/${rid}/members/${m.id}/portal`} name={m.full_name} phone={m.phone} kind="member" />}
+          </div>
         ))
       )}
       {!mgr && <ErrorNote message={err} />}

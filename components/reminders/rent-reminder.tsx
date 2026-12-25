@@ -5,6 +5,7 @@ import { Copy, MessageCircle, Send, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { useI18n } from "@/contexts/i18n-context"
+import { openExternal } from "@/lib/open-external"
 import { rentReminderText, smsUrl, whatsappUrl, type MsgLang } from "@/lib/reminder-message"
 
 const LANGS: MsgLang[] = ["fr", "en", "ar"]
@@ -47,7 +48,7 @@ export function RentReminderPanel({ tenant, phone, n, cents, cur, onClose }: { t
         </div>
         <textarea value={text} onChange={(e) => setText(e.target.value)} dir={ml === "ar" ? "rtl" : "ltr"} rows={9} className="w-full rounded-md border border-input bg-background p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={t("rem.msg.title")} />
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" className="gap-2" onClick={() => window.open(whatsappUrl(phone, text), "_blank", "noopener")}><MessageCircle className="h-4 w-4" /> WhatsApp</Button>
+          <Button size="sm" className="gap-2" onClick={() => openExternal(whatsappUrl(phone, text))}><MessageCircle className="h-4 w-4" /> WhatsApp</Button>
           <Button size="sm" variant="outline" className="gap-2" onClick={() => { window.location.href = smsUrl(phone, text) }}><Send className="h-4 w-4" /> SMS</Button>
           <Button size="sm" variant="outline" className="gap-2" onClick={copy}><Copy className="h-4 w-4" /> {copied ? t("rem.msg.copied") : t("rem.msg.copy")}</Button>
         </div>

@@ -1,6 +1,7 @@
 "use client"
 
 import { ServiceHeader } from "@/components/service-header"
+import { PortalCard } from "@/components/portal/portal-card"
 import { RentReminderPanel } from "@/components/reminders/rent-reminder"
 import { InspectionsView } from "@/components/rentals/inspection"
 import { PlanCard } from "@/components/plan-card"
@@ -337,6 +338,7 @@ function LeaseView({ id, propId, go }: { id: string; propId: string; go: (v: Vie
               {remind && <RentReminderPanel tenant={l.tenant_name} phone={l.tenant_phone} n={data.summary.overdue_count} cents={data.summary.overdue_cents} cur={cur} onClose={() => setRemind(false)} />}
             </>
           )}
+          <PortalCard base={`/api/rentals/leases/${id}/portal`} name={l.tenant_name} phone={l.tenant_phone} kind="lease" />
           <h2 className="font-semibold">{t("rent.schedule")}</h2>
           {(data.schedule as Row[]).map((s) => (
             <Card key={s.period}>

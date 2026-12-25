@@ -144,6 +144,7 @@ export function localizeError(message: string, lang: "en" | "fr" | "ar" = curren
 export const KNOWN_ERRORS = Object.keys(FR_AR)
 
 const NOTICE_TITLES: Record<string, [string, string]> = {
+  "New message from your tenant": ["Nouveau message de votre locataire", "رسالة جديدة من مستأجرك"],
   "Rent overdue": ["Loyer en retard", "إيجار متأخر"],
   "Added to a residence": ["Vous avez été ajouté à une résidence", "تمت إضافتك إلى إقامة"],
   "New charge call": ["Nouvel appel de charges", "نداء جديد لأداء التكاليف"],

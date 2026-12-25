@@ -34,9 +34,10 @@ export function Header() {
     }
     let stop = false
     const load = () =>
-      api<{ unread: number }>("/api/notifications")
-        .then((d) => !stop && setUnread(d.unread))
-        .catch(() => {})
+      Promise.all([
+        api<{ unread: number }>("/api/notifications").then((d) => d.unread).catch(() => 0),
+        api<{ todo: number }>("/api/reminders").then((d) => d.todo).catch(() => 0),
+      ]).then(([n, todo]) => !stop && setUnread(n + todo))
     load()
     const timer = setInterval(load, 60_000)
     return () => {

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { CheckCircle2, ChevronRight, Circle, Share2, ShieldCheck, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { TodoCard } from "@/components/reminders/todo-list"
 import { Badge } from "@/components/ui/badge"
 import { RequireAuth } from "@/components/require-auth"
 import { useI18n } from "@/contexts/i18n-context"
@@ -275,6 +276,7 @@ export function HomeDashboard() {
         <p className="mt-1.5 text-sm leading-relaxed opacity-90">{t("home.tagline")}</p>
       </div>
       <RequireAuth>
+        <TodoCard />
         <GettingStarted />
         <Services />
         <MyResidences />

@@ -5,7 +5,6 @@ import { deleteFile } from "@/lib/server/files"
 import { dispatch, route, type Ctx, type Route, type Row } from "@/lib/server/phase4"
 import { inspectionRoutes, removeInspections } from "@/lib/server/inspections"
 import { requireRentals } from "@/lib/server/plans"
-import { notify } from "@/lib/server/notify"
 import { optDate, optStr, reqDate, reqEnum, reqId, reqInt, reqMoney, reqStr } from "@/lib/server/validate"
 
 export const PROPERTY_KINDS = ["apartment", "house", "shop", "office", "land", "parking", "other"] as const
@@ -55,7 +54,7 @@ export function buildSchedule(lease: Row, paid: Map<string, number>, today = tod
   return out.slice(-MAX_PERIODS)
 }
 
-async function paidMap(db: D1DatabaseLike, leaseIds: string[]): Promise<Map<string, Map<string, number>>> {
+export async function paidMap(db: D1DatabaseLike, leaseIds: string[]): Promise<Map<string, Map<string, number>>> {
   const m = new Map<string, Map<string, number>>()
   if (!leaseIds.length) return m
   const r = await db
@@ -69,7 +68,7 @@ async function paidMap(db: D1DatabaseLike, leaseIds: string[]): Promise<Map<stri
   return m
 }
 
-function summarize(lease: Row, paid: Map<string, number> | undefined) {
+export function summarize(lease: Row, paid: Map<string, number> | undefined) {
   if (lease.status === "ended") return { overdue_count: 0, overdue_cents: 0, month_due: 0, month_paid: 0 }
   const sched = buildSchedule(lease, paid ?? new Map())
   const over = sched.filter((s) => s.status === "overdue")
@@ -148,7 +147,6 @@ const routes: Route[] = [
     const leases = (await c.db.prepare("SELECT * FROM rental_leases WHERE owner_uid = ?").bind(c.user.uid).all<Row>()).results ?? []
     const pm = await paidMap(c.db, leases.map((l) => l.id))
     const totals: Record<string, { due: number; paid: number; overdue: number }> = {}
-    const lateLeases: Array<{ id: string; tenant: string; n: number; cents: number; cur: string }> = []
     const out = props.map((p) => {
       const ls = leases.filter((l) => l.property_id === p.id)
       let overdue_cents = 0, overdue_count = 0
@@ -156,7 +154,6 @@ const routes: Route[] = [
         const s = summarize(l, pm.get(l.id))
         overdue_cents += s.overdue_cents
         overdue_count += s.overdue_count
-        if (l.status === "active" && s.overdue_count > 0) lateLeases.push({ id: l.id, tenant: l.tenant_name, n: s.overdue_count, cents: s.overdue_cents, cur: l.currency })
         if (l.status === "active") {
           const t = (totals[l.currency] ??= { due: 0, paid: 0, overdue: 0 })
           t.due += s.month_due
@@ -166,12 +163,6 @@ const routes: Route[] = [
       }
       return { id: p.id, name: p.name, kind: p.kind, address: p.address, city: p.city, active_leases: ls.filter((l) => l.status === "active").length, overdue_cents, overdue_count, currency: ls[0]?.currency ?? "MAD" }
     })
-    // Lazy reminders: at most one notification per late lease every 7 days (no cron needed).
-    for (const x of lateLeases.slice(0, 20)) {
-      const link = `/services/rentals?lease=${x.id}`
-      const recent = await c.db.prepare("SELECT 1 AS ok FROM notifications WHERE uid = ? AND kind = 'rent_overdue' AND link = ? AND created_at > datetime('now', '-7 days')").bind(c.user.uid, link).first()
-      if (!recent) await notify(c.db, [c.user.uid], { kind: "rent_overdue", title: "Rent overdue", body: `${x.tenant}: ${x.n} month(s) late, ${(x.cents / 100).toFixed(2)} ${x.cur}`, link })
-    }
     return { properties: out, totals, freeReceiptsLeft: 999, receiptPrice: 0 }
   }),
 

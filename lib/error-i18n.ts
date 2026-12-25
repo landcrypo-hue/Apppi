@@ -1,5 +1,6 @@
 // Server errors are English; this shows them in the user's language. Unknown messages stay as they are.
 const FR_AR: Record<string, [string, string]> = {
+  "Expiry not found": ["Échéance introuvable.", "الموعد غير موجود."],
   "A receipt was issued for this payment: it cannot be deleted": ["Une quittance a été émise pour ce paiement : il ne peut pas être supprimé.", "صدر إيصال لهذه الدفعة: لا يمكن حذفها."],
   "Add units before issuing a charge call": ["Ajoutez des lots avant d'émettre un appel de charges.", "أضف وحدات قبل إصدار طلب الأعباء."],
   "Amount exceeds the remaining balance": ["Le montant dépasse le solde restant.", "المبلغ يتجاوز الرصيد المتبقي."],

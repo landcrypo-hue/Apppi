@@ -1,6 +1,7 @@
 "use client"
 
 import { ServiceHeader } from "@/components/service-header"
+import { RentReminderPanel } from "@/components/reminders/rent-reminder"
 import { InspectionsView } from "@/components/rentals/inspection"
 import { PlanCard } from "@/components/plan-card"
 import { useEffect, useRef, useState } from "react"
@@ -224,6 +225,7 @@ function LeaseForm({ propId, onDone, onCancel }: { propId: string; onDone: () =>
 function LeaseView({ id, propId, go }: { id: string; propId: string; go: (v: View) => void }) {
   const { t, money, date, lang, dir } = useI18n()
   const ask = useConfirm()
+  const [remind, setRemind] = useState(false)
   const [payFor, setPayFor] = useState<Row | null>(null)
   const [editing, setEditing] = useState(false)
   const [doc, setDoc] = useState<{ title: string; bytes: Uint8Array } | null>(null)
@@ -329,6 +331,12 @@ function LeaseView({ id, propId, go }: { id: string; propId: string; go: (v: Vie
           </div>
           {editing && <LeaseEdit lease={l} locked={(data.schedule as Row[]).some((s: Row) => s.payments.length > 0)} onDone={() => { setEditing(false); reload() }} onCancel={() => setEditing(false)} />}
           {data.summary.overdue_count > 0 && <p className="text-sm text-destructive">{t("rent.overdueMonths", { n: data.summary.overdue_count, amount: money(data.summary.overdue_cents, cur) })}</p>}
+          {data.summary.overdue_count > 0 && l.status === "active" && (
+            <>
+              <Button size="sm" variant="outline" onClick={() => setRemind(!remind)}><MessageCircle className="me-1 h-4 w-4" />{t("rem.remind")}</Button>
+              {remind && <RentReminderPanel tenant={l.tenant_name} phone={l.tenant_phone} n={data.summary.overdue_count} cents={data.summary.overdue_cents} cur={cur} onClose={() => setRemind(false)} />}
+            </>
+          )}
           <h2 className="font-semibold">{t("rent.schedule")}</h2>
           {(data.schedule as Row[]).map((s) => (
             <Card key={s.period}>

@@ -12,6 +12,8 @@ import { useI18n } from "@/contexts/i18n-context"
 import { usePiAuth } from "@/contexts/pi-auth-context"
 import { api } from "@/lib/api-client"
 import { localizeNotification } from "@/lib/error-i18n"
+import { TodoList } from "@/components/reminders/todo-list"
+import { ExpiriesManager } from "@/components/reminders/expiries"
 
 interface Item { id: number; kind: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string }
 
@@ -37,8 +39,11 @@ function NotificationsList() {
     load()
   }
 
+  const [todoKey, setTodoKey] = useState(0)
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
+      <TodoList key={todoKey} />
+      <ExpiriesManager onChange={() => setTodoKey((k) => k + 1)} />
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">{t("nav.notifications")}</h1>
         {items && items.some((i) => !i.read_at) && (

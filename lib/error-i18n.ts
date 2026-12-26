@@ -1,5 +1,9 @@
 // Server errors are English; this shows them in the user's language. Unknown messages stay as they are.
 const FR_AR: Record<string, [string, string]> = {
+  "Invalid referral code": ["Code de parrainage invalide.", "رمز الدعوة غير صالح."],
+  "You cannot use your own referral code": ["Vous ne pouvez pas utiliser votre propre code.", "لا يمكنك استعمال رمز الدعوة الخاص بك."],
+  "You already used a referral code": ["Vous avez déjà utilisé un code de parrainage.", "لقد استعملت رمز دعوة من قبل."],
+  "Referral codes are only for new accounts": ["Les codes de parrainage sont réservés aux nouveaux comptes.", "رموز الدعوة مخصصة للحسابات الجديدة فقط."],
   "Expiry not found": ["Échéance introuvable.", "الموعد غير موجود."],
   "A receipt was issued for this payment: it cannot be deleted": ["Une quittance a été émise pour ce paiement : il ne peut pas être supprimé.", "صدر إيصال لهذه الدفعة: لا يمكن حذفها."],
   "Add units before issuing a charge call": ["Ajoutez des lots avant d'émettre un appel de charges.", "أضف وحدات قبل إصدار طلب الأعباء."],
@@ -145,6 +149,8 @@ export const KNOWN_ERRORS = Object.keys(FR_AR)
 
 const NOTICE_TITLES: Record<string, [string, string]> = {
   "New message from your tenant": ["Nouveau message de votre locataire", "رسالة جديدة من مستأجرك"],
+  "Your referral subscribed: 1 free month": ["Votre filleul s'est abonné : 1 mois offert", "اشترك مَن دعوته: شهر مجاني"],
+  "A friend joined with your referral code": ["Un ami a rejoint avec votre code de parrainage", "انضم صديق بواسطة رمز الدعوة الخاص بك"],
   "Rent overdue": ["Loyer en retard", "إيجار متأخر"],
   "Added to a residence": ["Vous avez été ajouté à une résidence", "تمت إضافتك إلى إقامة"],
   "New charge call": ["Nouvel appel de charges", "نداء جديد لأداء التكاليف"],

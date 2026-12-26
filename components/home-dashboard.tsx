@@ -225,8 +225,12 @@ function InviteButton() {
   const { t } = useI18n()
   const [copied, setCopied] = useState(false)
   const invite = async () => {
-    const url = window.location.origin
-    const text = t("invite.text")
+    let url = window.location.origin
+    try {
+      const r = await api<{ code: string }>("/api/referrals")
+      if (r?.code) url = `${url}/?ref=${r.code}`
+    } catch {}
+    const text = `${t("invite.text")} ${t("invite.pi")}`
     try {
       if (navigator.share) return await navigator.share({ title: "Eservices", text, url })
     } catch (e) {

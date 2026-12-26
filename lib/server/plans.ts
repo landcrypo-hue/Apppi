@@ -1,6 +1,7 @@
 import { HttpError } from "@/lib/server/errors"
 import type { D1DatabaseLike } from "@/lib/server/cloudflare"
 import type { Ctx, Row } from "@/lib/server/phase4"
+import { peekCredits, rewardReferrer, useCreditsStatement } from "@/lib/server/referrals-core"
 import { EXTRA_STORAGE_BYTES, FREE_PROCEDURES, FREE_STORAGE_BYTES, PLAN_DEFS, tierFor, planServiceId, type PlanKey } from "@/lib/server/plans-config"
 
 export interface PlanState {
@@ -11,6 +12,7 @@ export interface PlanState {
   graceEndsAt: string | null // existing accounts only
   grace: boolean // grace is running
   capacity: number // max items covered by the paid tier (0 if none)
+  bonusMonths?: number // free referral months added by the last payment
 }
 
 export async function planState(db: D1DatabaseLike, uid: string, plan: PlanKey): Promise<PlanState> {
@@ -105,14 +107,17 @@ export async function applyPlanPayment(c: Ctx, plan: PlanKey, pid: string, minTi
   if (used) throw new HttpError(409, "This payment was already applied")
   const cur = await planState(c.db, c.user.uid, plan)
   const base = cur.active && cur.endsAt ? cur.endsAt : (await c.db.prepare("SELECT datetime('now') AS n").first<{ n: string }>())!.n
-  const until = (await c.db.prepare(`SELECT datetime(?, '+${months} months') AS u`).bind(base).first<{ u: string }>())!.u
+  const bonus = await peekCredits(c.db, c.user.uid)
+  const until = (await c.db.prepare(`SELECT datetime(?, '+${months + bonus} months') AS u`).bind(base).first<{ u: string }>())!.u
   await c.db.batch([
+    ...(bonus > 0 ? [useCreditsStatement(c.db, c.user.uid, bonus)] : []),
     c.db.prepare("INSERT INTO plan_payments (pi_payment_id, uid, plan, tier, months) VALUES (?, ?, ?, ?, ?)").bind(pid, c.user.uid, plan, tier, months),
     c.db
       .prepare("INSERT INTO plan_subscriptions (uid, plan, tier, ends_at) VALUES (?, ?, ?, ?) ON CONFLICT(uid, plan) DO UPDATE SET tier = MAX(excluded.tier, CASE WHEN plan_subscriptions.ends_at > datetime('now') THEN plan_subscriptions.tier ELSE 0 END), ends_at = excluded.ends_at, updated_at = datetime('now')")
       .bind(c.user.uid, plan, tier, until),
   ])
-  return planState(c.db, c.user.uid, plan)
+  await rewardReferrer(c.db, c.user.uid)
+  return { ...(await planState(c.db, c.user.uid, plan)), bonusMonths: bonus }
 }
 
 export async function minTierFor(c: Ctx, plan: PlanKey): Promise<number> {

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { AlarmClock, AlertTriangle, CalendarClock, CheckCircle2, ChevronRight, MessageCircle } from "lucide-react"
+import { AlarmClock, AlertTriangle, CalendarClock, CheckCircle2, ChevronRight, MessageCircle, BellOff } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { useI18n } from "@/contexts/i18n-context"
@@ -68,8 +68,8 @@ function Row({ r, text, onSnooze, onRemind, compact }: { r: Reminder; text: stri
         </button>
         {!compact && (onRemind || onSnooze) && (
           <div className="flex flex-wrap gap-2 ps-8">
-            {onRemind && <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={onRemind}><MessageCircle className="h-3.5 w-3.5" /> {t("rem.remind")}</Button>}
-            {onSnooze && <Button size="sm" variant="ghost" className="h-8 text-xs text-muted-foreground" onClick={onSnooze}>{t("rem.snooze")}</Button>}
+            {onRemind && <Button size="sm" className="h-8 animate-pulse gap-1.5 bg-[#25D366] text-xs font-semibold text-white shadow-sm hover:bg-[#1ebe5b] hover:animate-none" onClick={onRemind}><MessageCircle className="h-3.5 w-3.5" /> {t("rem.remind")}</Button>}
+            {onSnooze && <Button size="sm" variant="outline" className="h-8 gap-1.5 border-[#c8962c] text-xs font-medium text-[#8a6416] dark:text-[#e0b04f]" onClick={onSnooze}><BellOff className="h-3.5 w-3.5" /> {t("rem.snooze")}</Button>}
           </div>
         )}
       </CardContent>

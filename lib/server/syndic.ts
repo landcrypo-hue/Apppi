@@ -5,6 +5,7 @@ import { errorResponse, readJson } from "@/lib/server/http"
 import { SERVICE_PRICES } from "@/lib/server/catalog"
 import { SYNDIC_TIERS, syndicServiceId, syndicTierFor } from "@/lib/server/plans-config"
 import { allocate } from "@/lib/server/money"
+import { peekCredits, rewardReferrer, useCreditsStatement } from "@/lib/server/referrals-core"
 import { getPortalToken, revokePortalLink, setPortalLink } from "@/lib/server/portal-owner"
 import { notify, notifyStatements } from "@/lib/server/notify"
 import { requireUser, type PiUserInfo } from "@/lib/server/pi-api"
@@ -241,12 +242,15 @@ add("POST", "/residences/:rid/subscription", async (c) => {
   if (used) throw new HttpError(409, "This payment was already applied")
   const st = await subStatus(c.db, rid)
   const base = st.active ? st.until : (await c.db.prepare("SELECT datetime('now') AS n").first<{ n: string }>())!.n
-  const until = (await c.db.prepare(`SELECT datetime(?, '+${months} months') AS u`).bind(base).first<{ u: string }>())!.u
+  const bonus = await peekCredits(c.db, c.user.uid)
+  const until = (await c.db.prepare(`SELECT datetime(?, '+${months + bonus} months') AS u`).bind(base).first<{ u: string }>())!.u
   await c.db.batch([
+    ...(bonus > 0 ? [useCreditsStatement(c.db, c.user.uid, bonus)] : []),
     c.db.prepare("INSERT INTO syndic_subscription_payments (pi_payment_id, residence_id, uid, months) VALUES (?, ?, ?, ?)").bind(pid, rid, c.user.uid, months),
     c.db.prepare("INSERT INTO syndic_subscriptions (residence_id, active_until, max_units) VALUES (?, ?, ?) ON CONFLICT(residence_id) DO UPDATE SET active_until = excluded.active_until, max_units = MAX(excluded.max_units, CASE WHEN syndic_subscriptions.active_until > datetime('now') THEN COALESCE(syndic_subscriptions.max_units, 0) ELSE 0 END), updated_at = datetime('now')").bind(rid, until, SYNDIC_TIERS[tier - 1].max),
   ])
-  return { subscription: { active: true, until, trial: false, maxUnits: SYNDIC_TIERS[tier - 1].max } }
+  await rewardReferrer(c.db, c.user.uid)
+  return { subscription: { active: true, until, trial: false, maxUnits: SYNDIC_TIERS[tier - 1].max }, bonusMonths: bonus }
 }, 201)
 
 add("DELETE", "/residences/:rid", async (c) => {

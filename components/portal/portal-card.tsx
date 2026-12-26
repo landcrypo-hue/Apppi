@@ -12,7 +12,7 @@ import { openExternal } from "@/lib/open-external"
 import { whatsappUrl } from "@/lib/reminder-message"
 
 // Private read-only link for a tenant (lease) or a syndic member. `base` ends with /portal.
-export function PortalCard({ base, name, phone, kind }: { base: string; name: string; phone?: string | null; kind: "lease" | "member" }) {
+export function PortalCard({ base, name, phone, cur, kind }: { base: string; name: string; phone?: string | null; cur?: string | null; kind: "lease" | "member" }) {
   const { t, date } = useI18n()
   const ask = useConfirm()
   const d = useLoad(() => api<{ token: string | null; requests?: Row[] }>(base), [base])
@@ -56,7 +56,7 @@ export function PortalCard({ base, name, phone, kind }: { base: string; name: st
             <input readOnly value={url} onFocus={(e: { currentTarget: HTMLInputElement }) => e.currentTarget.select()} aria-label={t("portal.link")} dir="ltr" className="w-full rounded-md border border-input bg-muted/40 px-3 py-2 text-xs" />
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" className="gap-1.5" onClick={copy}><Copy className="h-4 w-4" />{copied ? t("rem.msg.copied") : t("rem.msg.copy")}</Button>
-              <Button size="sm" className="gap-1.5" onClick={() => openExternal(whatsappUrl(phone, text))}><MessageCircle className="h-4 w-4" />WhatsApp</Button>
+              <Button size="sm" className="gap-1.5" onClick={() => openExternal(whatsappUrl(phone, text, cur))}><MessageCircle className="h-4 w-4" />WhatsApp</Button>
               <Button size="sm" variant="ghost" className="gap-1.5" disabled={busy} onClick={regen}><RefreshCw className="h-4 w-4" />{t("portal.regen")}</Button>
               <Button size="sm" variant="ghost" className="gap-1.5 text-destructive" disabled={busy} onClick={revoke}><ShieldOff className="h-4 w-4" />{t("portal.revoke")}</Button>
             </div>

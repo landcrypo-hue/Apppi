@@ -9,12 +9,23 @@ export function rentReminderText(lang: MsgLang, v: { tenant: string; n: number; 
   return `Hello ${v.tenant},\n\nThis is a friendly reminder that the rent has not been paid yet: ${v.n} month(s) outstanding, ${v.amount} in total.\n\nPlease settle it as soon as possible, or get in touch if you have any difficulty.\n\nKind regards`
 }
 
-// wa.me needs an international number. A local number (starting with 0) can't be used, so WhatsApp opens its contact picker instead.
-export function whatsappUrl(phone: string | null | undefined, text: string): string {
+// Calling codes used to complete a local number (e.g. 0700111330) from the lease currency. Other currencies: no guess.
+const CC_BY_CURRENCY: Record<string, string> = { MAD: "212", DZD: "213", TND: "216", EGP: "20", SAR: "966", AED: "971" }
+
+// International digits for wa.me, or "" when the number is local and the country can't be known.
+export function intlDigits(phone: string | null | undefined, cur?: string | null): string {
   const p = (phone ?? "").trim()
   const digits = p.replace(/[^0-9]/g, "")
-  const intl = p.startsWith("+") ? digits : p.startsWith("00") ? digits.slice(2) : ""
-  return `https://wa.me/${intl.length >= 8 ? intl : ""}?text=${encodeURIComponent(text)}`
+  let intl = ""
+  if (p.startsWith("+")) intl = digits
+  else if (p.startsWith("00")) intl = digits.slice(2)
+  else if (digits.startsWith("0") && CC_BY_CURRENCY[String(cur ?? "").toUpperCase()]) intl = CC_BY_CURRENCY[String(cur).toUpperCase()] + digits.slice(1)
+  return intl.length >= 8 ? intl : ""
+}
+
+// wa.me needs an international number; without one WhatsApp opens its contact picker instead.
+export function whatsappUrl(phone: string | null | undefined, text: string, cur?: string | null): string {
+  return `https://wa.me/${intlDigits(phone, cur)}${text ? `?text=${encodeURIComponent(text)}` : ""}`
 }
 
 export function smsUrl(phone: string | null | undefined, text: string): string {

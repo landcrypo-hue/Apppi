@@ -192,3 +192,69 @@ export async function buildInspectionPdf(v: InspectionView, L: InspectionLabels,
   }
   return buildPdf(out)
 }
+
+// ───────────────────────── Owner annual balance (income, expenses, net) ─────────────────────
+export interface NetLabels {
+  title: string; landlord: string; currency: string; property: string; income: string; expenses: string; net: string
+  total: string; categories: string; footer: string; generated: string
+}
+export interface NetView {
+  year: number; landlord: string; currency: string; generatedOn: string
+  rows: Array<{ name: string; income: string; expenses: string; net: string; neg: boolean }>
+  totalIncome: string; totalExpenses: string; totalNet: string; totalNeg: boolean
+  categories: Array<{ label: string; amount: string }>
+}
+
+export async function buildNetReportPdf(v: NetView, L: NetLabels, rtl: boolean): Promise<Uint8Array> {
+  const { c, g } = page(rtl)
+  const start: CanvasTextAlign = rtl ? "right" : "left", end: CanvasTextAlign = rtl ? "left" : "right"
+  const X = (x: number) => (rtl ? W - x : x)
+  const font = (px: number, bold = false) => (g.font = `${bold ? "700 " : ""}${px}px ${FONT}`)
+  g.textAlign = start; g.fillStyle = "#111"; font(52, true)
+  g.fillText(`${L.title} ${v.year}`, X(M), 130)
+  font(26); g.fillStyle = "#666"; g.fillText(`${L.generated}: ${v.generatedOn}`, X(M), 176)
+  let y = 250
+  for (const [k, val] of [[L.landlord, v.landlord], [L.currency, v.currency]] as const) {
+    g.textAlign = start; font(24); g.fillStyle = "#777"; g.fillText(k, X(M), y)
+    font(30, true); g.fillStyle = "#111"; g.fillText(val, X(M + 260), y)
+    y += 56
+  }
+  y += 30
+  const cols = [M, M + 460, M + 700, M + 940]
+  const widths = [440, 220, 220, W - 2 * M - 940]
+  const cell = (i: number, text: string, yy: number, align: "s" | "e") => {
+    g.textAlign = align === "s" ? start : end
+    const x = align === "s" ? cols[i] : cols[i] + widths[i] - 24
+    g.fillText(text, X(x), yy)
+  }
+  g.fillStyle = "#f1eefa"; g.fillRect(M - 10, y - 40, W - 2 * M + 20, 62)
+  font(24, true); g.fillStyle = "#4b2e83"
+  cell(0, L.property, y, "s"); cell(1, L.income, y, "e"); cell(2, L.expenses, y, "e"); cell(3, L.net, y, "e")
+  y += 64
+  for (const r of v.rows.slice(0, 18)) {
+    font(27); g.fillStyle = "#111"
+    const nm = wrap(g, r.name, 27, widths[0] - 20)[0] ?? ""
+    cell(0, nm, y, "s"); cell(1, r.income, y, "e"); cell(2, r.expenses, y, "e")
+    font(27, true); g.fillStyle = r.neg ? "#b42318" : "#1a7f37"; cell(3, r.net, y, "e")
+    g.strokeStyle = "#e4e1ee"; g.lineWidth = 1; g.beginPath(); g.moveTo(M - 10, y + 22); g.lineTo(W - M + 10, y + 22); g.stroke()
+    y += 62
+  }
+  y += 10
+  g.fillStyle = "#4b2e83"; g.fillRect(M - 10, y - 38, W - 2 * M + 20, 70)
+  font(26, true); g.fillStyle = "#fff"
+  cell(0, L.total, y, "s"); cell(1, v.totalIncome, y, "e"); cell(2, v.totalExpenses, y, "e"); cell(3, v.totalNet, y, "e")
+  y += 110
+  if (v.categories.length) {
+    g.textAlign = start; font(28, true); g.fillStyle = "#4b2e83"; g.fillText(L.categories, X(M), y)
+    y += 52
+    for (const k of v.categories) {
+      font(26); g.fillStyle = "#111"; g.textAlign = start; g.fillText(k.label, X(M), y)
+      g.textAlign = end; g.fillText(k.amount, X(M + 700), y)
+      y += 46
+    }
+  }
+  g.textAlign = start; font(20); g.fillStyle = "#999"
+  let fy = H - 90
+  for (const s of wrap(g, L.footer, 20, W - 2 * M).reverse()) { g.fillText(s, X(M), fy); fy -= 28 }
+  return buildPdf([await toPage(c)])
+}

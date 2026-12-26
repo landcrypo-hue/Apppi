@@ -69,6 +69,7 @@ const FR_AR: Record<string, [string, string]> = {
   "Payments exist: void them before cancelling this call": ["Des paiements existent : annulez-les avant d'annuler cet appel.", "توجد دفعات: ألغِها قبل إلغاء هذا الطلب."],
   "Place not found": ["Lieu introuvable.", "المكان غير موجود."],
   "Property not found": ["Bien introuvable.", "العقار غير موجود."],
+  "Expense not found": ["Dépense introuvable.", "المصروف غير موجود."],
   "Residence limit reached": ["Limite de résidences atteinte.", "تم بلوغ حد الإقامات."],
   "Residence not found": ["Résidence introuvable.", "الإقامة غير موجودة."],
   "Subscription required: subscribe to Rentals to make changes": ["Abonnement requis : abonnez-vous à Locations pour effectuer des modifications.", "الاشتراك مطلوب: اشترك في الكراء لإجراء التعديلات."],

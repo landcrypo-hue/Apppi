@@ -5,6 +5,7 @@ import { deleteFile } from "@/lib/server/files"
 import { dispatch, route, type Ctx, type Route, type Row } from "@/lib/server/phase4"
 import { portalOwnerRoutes, removePortal } from "@/lib/server/portal-owner"
 import { inspectionRoutes, removeInspections } from "@/lib/server/inspections"
+import { removeExpenses, statsRoutes } from "@/lib/server/rentals-stats"
 import { requireRentals } from "@/lib/server/plans"
 import { optDate, optStr, reqDate, reqEnum, reqId, reqInt, reqMoney, reqStr } from "@/lib/server/validate"
 
@@ -144,6 +145,7 @@ async function freeLeft(db: D1DatabaseLike, uid: string): Promise<number> {
 const routes: Route[] = [
   ...inspectionRoutes,
   ...portalOwnerRoutes,
+  ...statsRoutes,
   route("GET", "/overview", 200, async (c) => {
     const props = (await c.db.prepare("SELECT * FROM rental_properties WHERE owner_uid = ? ORDER BY created_at DESC").bind(c.user.uid).all<Row>()).results ?? []
     const leases = (await c.db.prepare("SELECT * FROM rental_leases WHERE owner_uid = ?").bind(c.user.uid).all<Row>()).results ?? []
@@ -204,6 +206,7 @@ const routes: Route[] = [
     if ((n?.n ?? 0) > 0) throw new HttpError(409, "Delete or end its leases first")
     const files = (await c.db.prepare("SELECT file_id FROM rental_media WHERE property_id = ?").bind(p.id).all<{ file_id: string }>()).results ?? []
     for (const f of files) await deleteFile(c.db, c.user.uid, f.file_id)
+    await removeExpenses(c.db, p.id)
     await c.db.batch([c.db.prepare("DELETE FROM rental_media WHERE property_id = ?").bind(p.id), c.db.prepare("DELETE FROM rental_properties WHERE id = ?").bind(p.id)])
     return { ok: true }
   }),

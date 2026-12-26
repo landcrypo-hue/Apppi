@@ -2,11 +2,14 @@
 
 import { ServiceHeader } from "@/components/service-header"
 import { PortalCard } from "@/components/portal/portal-card"
+import { whatsappUrl } from "@/lib/reminder-message"
 import { RentReminderPanel } from "@/components/reminders/rent-reminder"
 import { InspectionsView } from "@/components/rentals/inspection"
+import { ExpensesSection } from "@/components/rentals/expenses"
+import { StatsView } from "@/components/rentals/stats-view"
 import { PlanCard } from "@/components/plan-card"
 import { useEffect, useRef, useState } from "react"
-import { ArrowLeft, Bell, Camera, ChevronRight, ClipboardCheck, FileText, Film, Home, Loader2, MessageCircle, Pencil, Phone, Plus, Receipt, Trash2 } from "lucide-react"
+import { ArrowLeft, BarChart3, Bell, Camera, ChevronRight, ClipboardCheck, FileText, Film, Home, Loader2, MessageCircle, Pencil, Phone, Plus, Receipt, Trash2 } from "lucide-react"
 import { Header } from "@/components/header"
 import { BottomNav } from "@/components/bottom-nav"
 import { RequireAuth } from "@/components/require-auth"
@@ -27,7 +30,7 @@ const CURRENCIES = ["MAD", "EUR", "USD"]
 const METHODS = ["cash", "bank", "cheque", "pi", "other"]
 const today = () => new Date().toISOString().slice(0, 10)
 
-type View = { v: "home" } | { v: "prop"; id: string } | { v: "lease"; id: string; propId: string } | { v: "insp"; id: string; propId: string }
+type View = { v: "home" } | { v: "prop"; id: string } | { v: "lease"; id: string; propId: string } | { v: "insp"; id: string; propId: string } | { v: "stats" }
 
 export default function RentalsPage() {
   const [view, setView] = useState<View>({ v: "home" })
@@ -37,6 +40,7 @@ export default function RentalsPage() {
         <Header />
         <main className="container space-y-4 px-4 pb-24 pt-6">
           {view.v === "home" && <Home_ go={setView} />}
+          {view.v === "stats" && <StatsView onBack={() => setView({ v: "home" })} />}
           {view.v === "prop" && <PropertyView id={view.id} go={setView} />}
           {view.v === "lease" && <LeaseView id={view.id} propId={view.propId} go={setView} />}
           {view.v === "insp" && <InspectionsView leaseId={view.id} onBack={() => setView({ v: "lease", id: view.id, propId: view.propId })} />}
@@ -81,6 +85,12 @@ function Home_({ go }: { go: (v: View) => void }) {
               </CardContent>
             </Card>
           ))}
+          {props.length > 0 && (
+            <Button variant="outline" className="h-auto w-full justify-between whitespace-normal py-3 text-start" onClick={() => go({ v: "stats" })}>
+              <span className="flex items-center gap-2"><BarChart3 className="h-5 w-5 shrink-0 text-primary" /><span><span className="block font-medium">{t("fin.title")}</span><span className="block text-xs font-normal text-muted-foreground">{t("fin.subtitle")}</span></span></span>
+              <ChevronRight className="h-5 w-5 shrink-0 rtl:rotate-180" />
+            </Button>
+          )}
           <PlanCard plan="rentals" always onChanged={reload} />
           {props.length === 0 && !loading && <Empty text={t("rent.noProps")} />}
           {props.map((p) => (
@@ -174,6 +184,7 @@ function PropertyView({ id, go }: { id: string; go: (v: View) => void }) {
           {adding ? <LeaseForm propId={id} onDone={() => { setAdding(false); reload() }} onCancel={() => setAdding(false)} /> : (
             <Button className="w-full" onClick={() => setAdding(true)}><Plus className="me-1 h-4 w-4" />{t("rent.addLease")}</Button>
           )}
+          <ExpensesSection propertyId={id} currency={leases[0]?.currency ?? "MAD"} />
           <MediaSection propertyId={id} media={data.media ?? []} onChanged={reload} />
           <ErrorNote message={err} />
           <Button variant="outline" className="w-full text-destructive" onClick={async () => {
@@ -326,7 +337,7 @@ function LeaseView({ id, propId, go }: { id: string; propId: string; go: (v: Vie
             {l.tenant_phone && (
               <>
                 <Button size="sm" variant="outline" asChild><a href={`tel:${String(l.tenant_phone).replace(/[^+0-9]/g, "")}`}><Phone className="me-1 h-4 w-4" />{t("rent.call")}</a></Button>
-                <Button size="sm" variant="outline" onClick={() => openExternal(`https://wa.me/${String(l.tenant_phone).replace(/[^0-9]/g, "")}`)}><MessageCircle className="me-1 h-4 w-4" />{t("rent.whatsapp")}</Button>
+                <Button size="sm" variant="outline" onClick={() => openExternal(whatsappUrl(l.tenant_phone, "", l.currency))}><MessageCircle className="me-1 h-4 w-4" />{t("rent.whatsapp")}</Button>
               </>
             )}
           </div>
@@ -338,7 +349,7 @@ function LeaseView({ id, propId, go }: { id: string; propId: string; go: (v: Vie
               {remind && <RentReminderPanel tenant={l.tenant_name} phone={l.tenant_phone} n={data.summary.overdue_count} cents={data.summary.overdue_cents} cur={cur} onClose={() => setRemind(false)} />}
             </>
           )}
-          <PortalCard base={`/api/rentals/leases/${id}/portal`} name={l.tenant_name} phone={l.tenant_phone} kind="lease" />
+          <PortalCard base={`/api/rentals/leases/${id}/portal`} name={l.tenant_name} phone={l.tenant_phone} cur={l.currency} kind="lease" />
           <h2 className="font-semibold">{t("rent.schedule")}</h2>
           {(data.schedule as Row[]).map((s) => (
             <Card key={s.period}>

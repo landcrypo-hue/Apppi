@@ -63,6 +63,24 @@ export function OverviewTab({ rid, role, currency }: TabProps) {
   )
 }
 
+function NextSteps({ steps, title, doneText, go }: { steps: Array<{ ok: boolean; label: string; act?: () => void }>; title: string; doneText: string; go: string }) {
+  const left = steps.filter((x) => !x.ok).length
+  return (
+    <Card className="border-[#c8962c]/50 bg-[#c8962c]/5">
+      <CardContent className="space-y-2 p-4">
+        <p className="font-semibold">{title}</p>
+        {steps.map((x, i) => (
+          <div key={i} className="flex items-center justify-between gap-2 text-sm">
+            <span className={x.ok ? "text-muted-foreground" : "font-medium"}>{x.ok ? "✅" : "⬜"} {x.label}</span>
+            {!x.ok && x.act && <Button size="sm" variant="outline" onClick={x.act}>{go}</Button>}
+          </div>
+        ))}
+        {left === 0 && <p className="text-xs text-green-700 dark:text-green-400">{doneText}</p>}
+      </CardContent>
+    </Card>
+  )
+}
+
 export function UnitsTab({ rid, role }: TabProps) {
   const { t } = useI18n()
   const ask = useConfirm()
@@ -111,6 +129,20 @@ export function UnitsTab({ rid, role }: TabProps) {
           ))}
         </div>
       )}
+      {mgr && panel === "" && all.length > 0 && (
+        <NextSteps
+          steps={[
+            { ok: true, label: t("lot.step.created", { n: all.length }) },
+            { ok: billed.length > 0 && billed.every((u) => Number(u.surface_m2) > 0), label: t("lot.step.surfaces"), act: () => setPanel("quick") },
+            { ok: total > 0, label: t("lot.step.tantiemes"), act: () => setPanel("auto") },
+            { ok: billed.length > 0 && billed.every((u) => u.owner_member_id), label: t("lot.step.owners", { n: billed.filter((u) => u.owner_member_id).length, t: billed.length }) },
+            ...(all.some((u) => u.common) ? [{ ok: all.filter((u) => u.common && u.kind !== "parking").every((u) => Number(u.rent) > 0), label: t("lot.step.rents") }] : []),
+          ]}
+          doneText={t("lot.step.done")}
+          title={t("lot.step.title")}
+          go={t("lot.step.go")}
+        />
+      )}
       {mgr && panel === "gen" && <LotsGenerator rid={rid} onCancel={() => setPanel("")} onDone={() => { setPanel(""); reloadAll() }} />}
       {mgr && panel === "quick" && <QuickEntry rid={rid} units={all} buildings={buildings} onDone={reloadAll} onClose={() => setPanel("")} />}
       {mgr && panel === "auto" && <AutoTantiemes rid={rid} onDone={() => { setPanel(""); reloadAll() }} onClose={() => setPanel("")} />}
@@ -152,7 +184,13 @@ export function UnitsTab({ rid, role }: TabProps) {
           </CardContent>
         </Card>
       )}
-      {units.loading ? <Loading /> : all.length === 0 ? <Empty text={t("syn.noUnits")} /> : (
+      {units.loading ? <Loading /> : all.length === 0 ? (
+        <div className="space-y-3 rounded-md border border-dashed p-5 text-center">
+          <p className="font-semibold">{t("lot.emptyTitle")}</p>
+          <p className="text-sm text-muted-foreground">{t("syn.noUnits")}</p>
+          {mgr && <><p className="text-xs text-muted-foreground">{t("lot.emptyHint")}</p><Button className="w-full" onClick={() => setPanel("gen")}>{t("lot.tGen")}</Button></>}
+        </div>
+      ) : (
         <>
           <p className="text-xs text-muted-foreground">{t("syn.unitsCount", { n: all.length })} · {t("syn.tantiemesTotal", { n: total })}{all.length !== billed.length ? ` · ${t("lot.commonCount", { n: all.length - billed.length })}` : ""}</p>
           {(many || buildings.length > 0) && (

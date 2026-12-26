@@ -45,12 +45,18 @@ export function LotsGenerator({ rid, onDone, onCancel }: { rid: string; onDone: 
     const rws = rows.map((r) => ({ floor_from: Number(r.from), floor_to: Number(r.to), per_floor: Number(r.per), kind: r.kind, surface_m2: Number(String(r.surface).replace(",", ".")) || 0, common: r.common, template: r.template.trim() || undefined }))
     return { template, dry_run: dry, target_apartments: target ? Number(target) : undefined, buildings: names().map((name) => ({ name, rows: rws })) }
   }
-  const applyMall = () => {
+  const [applied, setApplied] = useState("")
+  const resetBuildings = () => {
+    setMode("many"); setNaming("letters"); setCount("3"); setPrefix(""); setList(""); setTarget(""); setPreset("bfn"); setCustom("{b}-{f}{n2}")
+    setRows([newRow()]); setPreview(null); setApplied("lot.applied.blocks")
+  }
+  const applyMall = (owned: boolean) => {
     setMode("many"); setNaming("list"); setList("Centre commercial"); setTarget(""); setPreset("custom"); setCustom("{f}{n2}"); setPreview(null)
     setRows([
       newRow({ from: "-1", to: "-1", per: "100", kind: "parking", surface: "12", common: true, template: "P{s3}" }),
-      newRow({ from: "0", to: "3", per: "12", kind: "shop", surface: "45", common: true, template: "L{f}{n2}" }),
+      newRow({ from: "0", to: "3", per: "12", kind: "shop", surface: "45", common: owned, template: "L{f}{n2}" }),
     ])
+    setApplied(owned ? "lot.applied.mallOwned" : "lot.applied.mallSold")
   }
   const setRow = (i: number, p: Partial<RowF>) => { setPreview(null); setRows(rows.map((r, k) => (k === i ? { ...r, ...p } : r))) }
   const check = () =>
@@ -68,10 +74,31 @@ export function LotsGenerator({ rid, onDone, onCancel }: { rid: string; onDone: 
           <p className="text-xs text-muted-foreground">{t("lot.genHint")}</p>
         </div>
 
-        <button type="button" onClick={applyMall} className="w-full rounded-md border border-dashed border-[#c8962c] bg-[#c8962c]/10 p-3 text-start text-sm">
-          <span className="font-semibold">🏬 {t("lot.mallPreset")}</span>
-          <span className="block text-xs text-muted-foreground">{t("lot.mallPresetHint")}</span>
-        </button>
+        <div className="rounded-md bg-muted/50 p-3 text-xs leading-relaxed text-muted-foreground">
+          <p className="mb-1 font-semibold text-foreground">{t("lot.guideTitle")}</p>
+          <ol className="list-decimal space-y-0.5 ps-4">
+            <li>{t("lot.guide1")}</li>
+            <li>{t("lot.guide2")}</li>
+            <li>{t("lot.guide3")}</li>
+            <li>{t("lot.guide4")}</li>
+          </ol>
+        </div>
+        <div className="space-y-2">
+          <p className="text-sm font-medium">{t("lot.modelsTitle")}</p>
+          <div className="grid grid-cols-1 gap-2">
+            {[
+              { k: "blocks", icon: "🏢", on: resetBuildings },
+              { k: "mallOwned", icon: "🏬", on: () => applyMall(true) },
+              { k: "mallSold", icon: "🛍️", on: () => applyMall(false) },
+            ].map((m) => (
+              <button key={m.k} type="button" onClick={m.on} className={`w-full rounded-md border p-3 text-start text-sm transition active:scale-[0.98] ${applied === "lot.applied." + m.k ? "border-green-600 bg-green-600/10" : "border-dashed border-[#c8962c] bg-[#c8962c]/10"}`}>
+                <span className="font-semibold">{m.icon} {t("lot.model." + m.k)}</span>
+                <span className="block text-xs text-muted-foreground">{t("lot.model." + m.k + ".hint")}</span>
+              </button>
+            ))}
+          </div>
+          {applied && <p className="rounded-md bg-green-600/10 p-2 text-xs text-green-800 dark:text-green-300">✓ {t(applied)}</p>}
+        </div>
         <div className="space-y-2 rounded-md border p-3">
           <p className="text-sm font-medium">1. {t("lot.step1")}</p>
           <div className="grid grid-cols-2 gap-2">
@@ -117,6 +144,7 @@ export function LotsGenerator({ rid, onDone, onCancel }: { rid: string; onDone: 
                 <Field label={t("lot.surfaceEach")}><input className={inputCls} inputMode="decimal" value={r.surface} onChange={(e) => setRow(i, { surface: e.target.value })} /></Field>
               </div>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={r.common} onChange={(e) => setRow(i, { common: e.target.checked })} />{t("lot.common")}</label>
+              <p className="text-[11px] leading-snug text-muted-foreground">{r.common ? t("lot.commonOnHint") : t("lot.commonOffHint")}</p>
               <Field label={t("lot.rowTemplate")} hint={t("lot.rowTemplateHint")}><input className={inputCls} maxLength={40} value={r.template} onChange={(e) => setRow(i, { template: e.target.value })} placeholder="P{s2}" /></Field>
               {rows.length > 1 && <Button type="button" variant="ghost" size="sm" className="text-destructive" onClick={() => { setPreview(null); setRows(rows.filter((_, k) => k !== i)) }}><Trash2 className="me-1 h-4 w-4" />{t("common.delete")}</Button>}
             </div>

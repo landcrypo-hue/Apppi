@@ -24,6 +24,8 @@ export function ChargesTab({ rid, currency }: TabProps) {
   const [lines, setLines] = useState([{ category: "water", label: "", amount: "", basis: "tantiemes" }])
   const [pct, setPct] = useState("")
   const [show, setShow] = useState(false)
+  const [building, setBuilding] = useState("")
+  const blds = useLoad(() => api<{ buildings: Row[] }>(`/api/syndic/residences/${rid}/buildings`), [rid])
 
   const total = lines.reduce((a, l) => a + toNum(l.amount), 0)
   const setLine = (i: number, patch: Partial<(typeof lines)[number]>) => setLines(lines.map((l, k) => (k === i ? { ...l, ...patch } : l)))
@@ -34,7 +36,7 @@ export function ChargesTab({ rid, currency }: TabProps) {
   }
   const issue = () =>
     run(
-      () => api(`/api/syndic/residences/${rid}/calls`, { method: "POST", body: { title, period_label: period || undefined, due_date: due, lines: lines.map((l) => ({ ...l, label: l.label || t("cat." + l.category) })) } }),
+      () => api(`/api/syndic/residences/${rid}/calls`, { method: "POST", body: { title, period_label: period || undefined, due_date: due, building_id: building || undefined, lines: lines.map((l) => ({ ...l, label: l.label || t("cat." + l.category) })) } }),
       () => { setTitle(""); setPeriod(""); setLines([{ category: "water", label: "", amount: "", basis: "tantiemes" }]); setShow(false); calls.reload() },
     )
   const cancel = (id: string) => ask({ message: t("syn.confirmCancelCall"), danger: true }).then((ok) => ok && run(() => api(`/api/syndic/residences/${rid}/calls/${id}/cancel`, { method: "POST" }), calls.reload))
@@ -53,6 +55,14 @@ export function ChargesTab({ rid, currency }: TabProps) {
               <Field label={t("syn.period")}><input className={inputCls} value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="2027-T1" /></Field>
               <Field label={t("syn.dueDate")}><input className={inputCls} type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
             </div>
+            {(blds.data?.buildings.length ?? 0) > 0 && (
+              <Field label={t("lot.callScope")} hint={t("lot.callScopeHint")}>
+                <select className={inputCls} value={building} onChange={(e) => setBuilding(e.target.value)}>
+                  <option value="">{t("lot.allBuildings")}</option>
+                  {(blds.data?.buildings ?? []).map((b) => <option key={b.id} value={b.id}>{b.name} ({b.units})</option>)}
+                </select>
+              </Field>
+            )}
             {lines.map((l, i) => (
               <div key={i} className="space-y-2 rounded-md border p-3">
                 <div className="grid grid-cols-2 gap-2">

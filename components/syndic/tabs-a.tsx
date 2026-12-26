@@ -9,6 +9,8 @@ import { useI18n } from "@/contexts/i18n-context"
 import { useConfirm } from "@/components/confirm-dialog"
 import { PortalCard } from "@/components/portal/portal-card"
 import { api } from "@/lib/api-client"
+import { AutoTantiemes, BuildingsManager, QuickEntry } from "./lots-tools"
+import { LotsGenerator } from "./lots-generator"
 import { Empty, ErrorNote, Field, Loading, UNIT_KINDS, inputCls, num, useBusy, useLoad, type Row, type TabProps } from "./common"
 
 export function OverviewTab({ rid, role, currency }: TabProps) {
@@ -21,6 +23,7 @@ export function OverviewTab({ rid, role, currency }: TabProps) {
     { k: "syn.collected", v: data.collected },
     { k: "syn.outstanding", v: data.outstanding, warn: data.outstanding > 0 },
     { k: "syn.overdue", v: data.overdue, warn: data.overdue > 0 },
+    ...(data.other_income_total > 0 ? [{ k: "lot.otherIncome", v: data.other_income_total, warn: false }] : []),
     { k: "syn.expenses", v: data.expenses_total },
     { k: "syn.balance", v: data.balance, warn: data.balance < 0 },
   ]
@@ -64,25 +67,54 @@ export function UnitsTab({ rid, role }: TabProps) {
   const ask = useConfirm()
   const mgr = role === "manager"
   const units = useLoad(() => api<{ units: Row[] }>(`/api/syndic/residences/${rid}/units`), [rid])
+  const blds = useLoad(() => api<{ buildings: Row[] }>(`/api/syndic/residences/${rid}/buildings`), [rid])
   const members = useLoad(() => (mgr ? api<{ members: Row[] }>(`/api/syndic/residences/${rid}/members`) : Promise.resolve({ members: [] as Row[] })), [rid, mgr])
   const { busy, err, run } = useBusy()
-  const [f, setF] = useState({ number: "", floor: "0", kind: "apartment", surface: "", tant: "", owner: "" })
+  const [f, setF] = useState({ number: "", floor: "0", kind: "apartment", surface: "", tant: "", owner: "", building: "", common: false })
+  const [panel, setPanel] = useState<"" | "add" | "gen" | "quick" | "auto" | "blds">("")
+  const [q, setQ] = useState("")
+  const [fb, setFb] = useState("")
+  const [open, setOpen] = useState<Record<string, boolean>>({})
   const owners = (members.data?.members ?? []).filter((m) => m.role !== "tenant")
+  const buildings = blds.data?.buildings ?? []
+  const reloadAll = () => { units.reload(); blds.reload() }
 
   const add = () =>
     run(
-      () => api(`/api/syndic/residences/${rid}/units`, { method: "POST", body: { number: f.number, floor: f.floor, kind: f.kind, surface_m2: num(f.surface), tantiemes: f.tant || 0, owner_member_id: f.owner || undefined } }),
-      () => { setF({ ...f, number: "", surface: "", tant: "" }); units.reload() },
+      () => api(`/api/syndic/residences/${rid}/units`, { method: "POST", body: { number: f.number, floor: f.floor, kind: f.kind, surface_m2: num(f.surface), tantiemes: f.tant || 0, owner_member_id: f.owner || undefined, building_id: f.building || undefined, common: f.common } }),
+      () => { setF({ ...f, number: "", surface: "", tant: "" }); reloadAll() },
     )
   const setOwner = (uid: string, owner: string) =>
     run(() => api(`/api/syndic/residences/${rid}/units/${uid}`, { method: "PATCH", body: { owner_member_id: owner || null } }), units.reload)
-  const del = (uid: string) => ask({ message: t("common.confirmDelete"), danger: true }).then((ok) => ok && run(() => api(`/api/syndic/residences/${rid}/units/${uid}`, { method: "DELETE" }), units.reload))
+  const del = (uid: string) => ask({ message: t("common.confirmDelete"), danger: true }).then((ok) => ok && run(() => api(`/api/syndic/residences/${rid}/units/${uid}`, { method: "DELETE" }), reloadAll))
 
-  const list = units.data?.units ?? []
-  const total = list.reduce((a, u) => a + Number(u.tantiemes), 0)
+  const all = units.data?.units ?? []
+  const billed = all.filter((u) => !u.common)
+  const total = billed.reduce((a, u) => a + Number(u.tantiemes), 0)
+  const needle = q.trim().toLowerCase()
+  const list = all.filter((u) => (!fb || (fb === "none" ? !u.building_id : u.building_id === fb)) && (!needle || String(u.number).toLowerCase().includes(needle) || String(u.owner_name ?? "").toLowerCase().includes(needle)))
+  const groups = new Map<string, { name: string; items: Row[] }>()
+  for (const u of list) {
+    const key = u.building_id ?? "none"
+    if (!groups.has(key)) groups.set(key, { name: u.building_name ?? t("lot.noBuildingGroup"), items: [] })
+    groups.get(key)!.items.push(u)
+  }
+  const many = all.length > 40
+  const tools: Array<[typeof panel, string]> = [["gen", "lot.tGen"], ["quick", "lot.tQuick"], ["auto", "lot.tAuto"], ["blds", "lot.tBuildings"], ["add", "syn.addUnit"]]
   return (
     <div className="space-y-4">
       {mgr && (
+        <div className="grid grid-cols-2 gap-2">
+          {tools.map(([k, label]) => (
+            <Button key={k} variant={panel === k ? "default" : "outline"} size="sm" className="h-auto whitespace-normal py-2" onClick={() => setPanel(panel === k ? "" : k)}>{t(label)}</Button>
+          ))}
+        </div>
+      )}
+      {mgr && panel === "gen" && <LotsGenerator rid={rid} onCancel={() => setPanel("")} onDone={() => { setPanel(""); reloadAll() }} />}
+      {mgr && panel === "quick" && <QuickEntry rid={rid} units={all} buildings={buildings} onDone={reloadAll} onClose={() => setPanel("")} />}
+      {mgr && panel === "auto" && <AutoTantiemes rid={rid} onDone={() => { setPanel(""); reloadAll() }} onClose={() => setPanel("")} />}
+      {mgr && panel === "blds" && <BuildingsManager rid={rid} buildings={buildings} onChanged={reloadAll} onClose={() => setPanel("")} />}
+      {mgr && panel === "add" && (
         <Card>
           <CardContent className="space-y-3 p-4">
             <h3 className="font-semibold">{t("syn.addUnit")}</h3>
@@ -92,48 +124,79 @@ export function UnitsTab({ rid, role }: TabProps) {
               <Field label={t("syn.kind")}>
                 <select className={inputCls} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>{UNIT_KINDS.map((k) => <option key={k} value={k}>{t("kind." + k)}</option>)}</select>
               </Field>
-              <Field label={t("syn.surface")}><input className={inputCls} inputMode="decimal" value={f.surface} onChange={(e) => setF({ ...f, surface: e.target.value })} /></Field>
-              <Field label={t("syn.tantiemes")} hint={t("syn.tantiemesHint")}><input className={inputCls} inputMode="numeric" value={f.tant} onChange={(e) => setF({ ...f, tant: e.target.value })} /></Field>
-              <Field label={t("syn.owner")}>
-                <select className={inputCls} value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })}>
+              <Field label={t("lot.building")}>
+                <select className={inputCls} value={f.building} onChange={(e) => setF({ ...f, building: e.target.value })}>
                   <option value="">—</option>
-                  {owners.map((m) => <option key={m.id} value={m.id}>{m.full_name}</option>)}
+                  {buildings.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                 </select>
               </Field>
+              <Field label={t("syn.surface")}><input className={inputCls} inputMode="decimal" value={f.surface} onChange={(e) => setF({ ...f, surface: e.target.value })} /></Field>
+              <Field label={t("syn.tantiemes")} hint={t("syn.tantiemesHint")}><input className={inputCls} inputMode="numeric" value={f.tant} onChange={(e) => setF({ ...f, tant: e.target.value })} /></Field>
             </div>
+            <Field label={t("syn.owner")}>
+              <select className={inputCls} value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })}>
+                <option value="">—</option>
+                {owners.map((m) => <option key={m.id} value={m.id}>{m.full_name}</option>)}
+              </select>
+            </Field>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.common} onChange={(e) => setF({ ...f, common: e.target.checked })} />{t("lot.common")}</label>
             <ErrorNote message={err} />
             <Button className="w-full" disabled={busy || !f.number.trim()} onClick={add}>{t("common.add")}</Button>
           </CardContent>
         </Card>
       )}
-      {units.loading ? <Loading /> : list.length === 0 ? <Empty text={t("syn.noUnits")} /> : (
+      {units.loading ? <Loading /> : all.length === 0 ? <Empty text={t("syn.noUnits")} /> : (
         <>
-          <p className="text-xs text-muted-foreground">{t("syn.unitsCount", { n: list.length })} · {t("syn.tantiemesTotal", { n: total })}</p>
-          {list.map((u) => (
-            <Card key={u.id}>
-              <CardContent className="space-y-2 p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-semibold">{t("syn.unit")} {u.number} <span className="text-xs font-normal text-muted-foreground">· {t("kind." + u.kind)} · {t("syn.floorN", { n: u.floor })}</span></p>
-                    <p className="text-xs text-muted-foreground">{u.surface_m2 ? `${u.surface_m2} m² · ` : ""}{u.tantiemes} {t("syn.tantiemesShort")}</p>
-                  </div>
-                  {mgr && <Button variant="ghost" size="icon" onClick={() => del(u.id)} aria-label={t("common.delete")}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
-                </div>
-                {mgr ? (
-                  <select className={inputCls} value={u.owner_member_id ?? ""} onChange={(e) => setOwner(u.id, e.target.value)}>
-                    <option value="">{t("syn.noOwner")}</option>
-                    {owners.map((m) => <option key={m.id} value={m.id}>{m.full_name}</option>)}
-                  </select>
-                ) : (
-                  <p className="text-sm">{u.owner_name ?? t("syn.noOwner")}</p>
+          <p className="text-xs text-muted-foreground">{t("syn.unitsCount", { n: all.length })} · {t("syn.tantiemesTotal", { n: total })}{all.length !== billed.length ? ` · ${t("lot.commonCount", { n: all.length - billed.length })}` : ""}</p>
+          {(many || buildings.length > 0) && (
+            <div className="grid grid-cols-2 gap-2">
+              <input className={inputCls} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("lot.search")} />
+              <select className={inputCls} value={fb} onChange={(e) => setFb(e.target.value)}>
+                <option value="">{t("lot.allBuildings")}</option>
+                <option value="none">{t("lot.noBuildingFilter")}</option>
+                {buildings.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.units})</option>)}
+              </select>
+            </div>
+          )}
+          {[...groups.entries()].map(([key, g]) => {
+            const expanded = !many || !!needle || !!fb || open[key]
+            return (
+              <div key={key} className="space-y-2">
+                {(groups.size > 1 || many) && (
+                  <button type="button" className="flex w-full items-center justify-between rounded-md bg-muted px-3 py-2 text-start text-sm font-semibold" onClick={() => setOpen({ ...open, [key]: !open[key] })}>
+                    <span>{g.name} <span className="font-normal text-muted-foreground">· {t("syn.unitsCount", { n: g.items.length })}</span></span>
+                    <span className="text-muted-foreground">{expanded ? "−" : "+"}</span>
+                  </button>
                 )}
-              </CardContent>
-            </Card>
-          ))}
+                {expanded && g.items.slice(0, 150).map((u) => (
+                  <Card key={u.id} className={u.common ? "border-amber-500/50 bg-amber-500/5" : ""}>
+                    <CardContent className="space-y-2 p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-semibold">{t("syn.unit")} {u.number} <span className="text-xs font-normal text-muted-foreground">· {t("kind." + u.kind)} · {t("syn.floorN", { n: u.floor })}</span></p>
+                          <p className="text-xs text-muted-foreground">{u.surface_m2 ? `${u.surface_m2} m² · ` : ""}{u.common ? t("lot.commonBadge") : `${u.tantiemes} ${t("syn.tantiemesShort")}`}</p>
+                        </div>
+                        {mgr && <Button variant="ghost" size="icon" onClick={() => del(u.id)} aria-label={t("common.delete")}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
+                      </div>
+                      {u.common ? null : mgr ? (
+                        <select className={inputCls} value={u.owner_member_id ?? ""} onChange={(e) => setOwner(u.id, e.target.value)}>
+                          <option value="">{t("syn.noOwner")}</option>
+                          {owners.map((m) => <option key={m.id} value={m.id}>{m.full_name}</option>)}
+                        </select>
+                      ) : (
+                        <p className="text-sm">{u.owner_name ?? t("syn.noOwner")}</p>
+                      )}
+                    </CardContent>
+                  </Card>
+                ))}
+                {expanded && g.items.length > 150 && <p className="text-center text-xs text-muted-foreground">{t("lot.refine")}</p>}
+              </div>
+            )
+          })}
+          {list.length === 0 && <Empty text={t("lot.noMatch")} />}
         </>
       )}
-      {!mgr && <ErrorNote message={err} />}
-      {mgr && members.data && members.data.members.length === 0 && null}
+      {(!mgr || panel !== "add") && <ErrorNote message={err} />}
     </div>
   )
 }

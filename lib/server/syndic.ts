@@ -5,6 +5,7 @@ import { errorResponse, readJson } from "@/lib/server/http"
 import { SERVICE_PRICES } from "@/lib/server/catalog"
 import { SYNDIC_TIERS, syndicServiceId, syndicTierFor } from "@/lib/server/plans-config"
 import { allocate } from "@/lib/server/money"
+import { FLOOR_MAX, FLOOR_MIN, LOT_KINDS, MAX_BUILDINGS_PER_REQUEST, MAX_LOTS_PER_REQUEST, planLots, spread, type BuildingSpec, type LotRowSpec } from "@/lib/syndic-lots-core"
 import { peekCredits, rewardReferrer, useCreditsStatement } from "@/lib/server/referrals-core"
 import { getPortalToken, revokePortalLink, setPortalLink } from "@/lib/server/portal-owner"
 import { notify, notifyStatements } from "@/lib/server/notify"
@@ -36,7 +37,7 @@ export const TRIAL_DAYS = 30
 export const SYNDIC_PLANS = { "syndic-1m": 1, "syndic-12m": 12 } as const
 const CURRENCIES = ["MAD", "EUR", "USD"] as const
 
-const LIMITS = { residencesPerUser: 10, units: 500, members: 1000, lines: 12 }
+const LIMITS = { residencesPerUser: 10, units: 1000, members: 1000, lines: 12 }
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
@@ -272,6 +273,8 @@ add("DELETE", "/residences/:rid", async (c) => {
     by("DELETE FROM announcements WHERE residence_id = ?"),
     by("DELETE FROM meetings WHERE residence_id = ?"),
     by("DELETE FROM units WHERE residence_id = ?"),
+    by("DELETE FROM buildings WHERE residence_id = ?"),
+    by("DELETE FROM syndic_incomes WHERE residence_id = ?"),
     by("DELETE FROM syndic_members WHERE residence_id = ?"),
     by("DELETE FROM residences WHERE id = ?"),
   ])
@@ -284,8 +287,8 @@ add("GET", "/residences/:rid/units", async (c) => {
   const { rid } = await need(c)
   const rows = await c.db
     .prepare(
-      `SELECT u.id, u.number, u.floor, u.kind, u.surface_m2, u.tantiemes, u.owner_member_id, u.occupant_name, u.notes, m.full_name AS owner_name
-       FROM units u LEFT JOIN syndic_members m ON m.id = u.owner_member_id WHERE u.residence_id = ? ORDER BY u.floor, u.number`,
+      `SELECT u.id, u.number, u.floor, u.kind, u.surface_m2, u.tantiemes, u.owner_member_id, u.occupant_name, u.notes, u.building_id, u.common, b.name AS building_name, m.full_name AS owner_name
+       FROM units u LEFT JOIN syndic_members m ON m.id = u.owner_member_id LEFT JOIN buildings b ON b.id = u.building_id WHERE u.residence_id = ? ORDER BY b.name, u.floor, u.number`,
     )
     .bind(rid)
     .all<Row>()
@@ -303,6 +306,13 @@ function uniqueGuard(e: unknown): never {
   throw e
 }
 
+async function checkBuilding(c: Ctx, rid: string, id: string | null): Promise<string | null> {
+  if (!id) return null
+  const ok = await c.db.prepare("SELECT 1 AS ok FROM buildings WHERE id = ? AND residence_id = ?").bind(id, rid).first()
+  if (!ok) throw new HttpError(400, "Invalid building")
+  return id
+}
+
 add("POST", "/residences/:rid/units", async (c) => {
   const { rid } = await need(c, true)
   const n = await c.db.prepare("SELECT COUNT(*) AS n FROM units WHERE residence_id = ?").bind(rid).first<{ n: number }>()
@@ -316,11 +326,13 @@ add("POST", "/residences/:rid/units", async (c) => {
   const tant = optInt(c.body.tantiemes, "tantiemes", 0, 1_000_000, 0)
   const ownerId = optId(c.body.owner_member_id, "owner_member_id")
   await checkOwner(c, rid, ownerId)
+  const buildingId = await checkBuilding(c, rid, optId(c.body.building_id, "building_id"))
+  const common = c.body.common ? 1 : 0
   const id = crypto.randomUUID()
   try {
     await c.db
-      .prepare("INSERT INTO units (id, residence_id, number, floor, kind, surface_m2, tantiemes, owner_member_id, occupant_name, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(id, rid, number, floor, kind, surface, tant, ownerId, optStr(c.body.occupant_name, "occupant_name", 120), optStr(c.body.notes, "notes", 300))
+      .prepare("INSERT INTO units (id, residence_id, number, floor, kind, surface_m2, tantiemes, owner_member_id, occupant_name, notes, building_id, common) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, rid, number, floor, kind, surface, tant, ownerId, optStr(c.body.occupant_name, "occupant_name", 120), optStr(c.body.notes, "notes", 300), buildingId, common)
       .run()
   } catch (e) { uniqueGuard(e) }
   return { unit: { id, number } }
@@ -343,6 +355,8 @@ add("PATCH", "/residences/:rid/units/:uid", async (c) => {
     await checkOwner(c, rid, ownerId)
     sets.push("owner_member_id = ?"); vals.push(ownerId)
   }
+  if (c.body.common !== undefined) { sets.push("common = ?"); vals.push(c.body.common ? 1 : 0) }
+  if (c.body.building_id !== undefined) { sets.push("building_id = ?"); vals.push(await checkBuilding(c, rid, optId(c.body.building_id, "building_id"))) }
   if (!sets.length) throw new HttpError(400, "Nothing to update")
   try {
     await c.db.prepare(`UPDATE units SET ${sets.join(", ")} WHERE id = ? AND residence_id = ?`).bind(...vals, uid, rid).run()
@@ -356,6 +370,203 @@ add("DELETE", "/residences/:rid/units/:uid", async (c) => {
   const inv = await c.db.prepare("SELECT 1 AS ok FROM invoices WHERE unit_id = ? LIMIT 1").bind(uid).first()
   if (inv) throw new HttpError(409, "This unit has invoices and cannot be deleted")
   await c.db.prepare("DELETE FROM units WHERE id = ? AND residence_id = ?").bind(uid, rid).run()
+  return { ok: true }
+})
+
+// ── buildings and bulk lot tools (large residences) ───────────────────────
+
+const BUILDING_NAME = (v: unknown) => reqStr(v, "name", 30)
+
+add("GET", "/residences/:rid/buildings", async (c) => {
+  const { rid } = await need(c)
+  const rows = await c.db
+    .prepare("SELECT b.id, b.name, COUNT(u.id) AS units FROM buildings b LEFT JOIN units u ON u.building_id = b.id WHERE b.residence_id = ? GROUP BY b.id ORDER BY b.name")
+    .bind(rid)
+    .all<Row>()
+  return { buildings: rows.results ?? [] }
+})
+
+add("POST", "/residences/:rid/buildings", async (c) => {
+  const { rid } = await need(c, true)
+  const name = BUILDING_NAME(c.body.name)
+  const id = crypto.randomUUID()
+  try {
+    await c.db.prepare("INSERT INTO buildings (id, residence_id, name) VALUES (?, ?, ?)").bind(id, rid, name).run()
+  } catch (e) {
+    if (e instanceof Error && /UNIQUE/i.test(e.message)) throw new HttpError(409, "This building already exists")
+    throw e
+  }
+  return { building: { id, name } }
+}, 201)
+
+add("PATCH", "/residences/:rid/buildings/:bid", async (c) => {
+  const { rid } = await need(c, true)
+  const bid = reqId(c.p.bid, "building")
+  try {
+    await c.db.prepare("UPDATE buildings SET name = ? WHERE id = ? AND residence_id = ?").bind(BUILDING_NAME(c.body.name), bid, rid).run()
+  } catch (e) {
+    if (e instanceof Error && /UNIQUE/i.test(e.message)) throw new HttpError(409, "This building already exists")
+    throw e
+  }
+  return { ok: true }
+})
+
+// Deletes a building. With ?with_units=1 its lots go too (only when none of them has an invoice).
+add("DELETE", "/residences/:rid/buildings/:bid", async (c) => {
+  const { rid } = await need(c, true)
+  const bid = reqId(c.p.bid, "building")
+  const b = await c.db.prepare("SELECT id FROM buildings WHERE id = ? AND residence_id = ?").bind(bid, rid).first()
+  if (!b) throw new HttpError(404, "Building not found")
+  const withUnits = c.q.get("with_units") === "1"
+  const n = await c.db.prepare("SELECT COUNT(*) AS n FROM units WHERE building_id = ?").bind(bid).first<{ n: number }>()
+  if ((n?.n ?? 0) > 0 && !withUnits) throw new HttpError(409, "This building still has lots")
+  if (withUnits) {
+    const inv = await c.db.prepare("SELECT 1 AS ok FROM invoices WHERE unit_id IN (SELECT id FROM units WHERE building_id = ?) LIMIT 1").bind(bid).first()
+    if (inv) throw new HttpError(409, "A lot of this building has invoices and cannot be deleted")
+    await c.db.prepare("UPDATE incidents SET unit_id = NULL WHERE unit_id IN (SELECT id FROM units WHERE building_id = ?)").bind(bid).run()
+    await c.db.prepare("DELETE FROM units WHERE building_id = ?").bind(bid).run()
+  }
+  await c.db.prepare("DELETE FROM buildings WHERE id = ?").bind(bid).run()
+  return { ok: true, deleted_units: withUnits ? n?.n ?? 0 : 0 }
+})
+
+function parseRows(v: unknown, where: string): LotRowSpec[] {
+  const raw = Array.isArray(v) ? v : []
+  if (raw.length < 1 || raw.length > 20) throw new HttpError(400, `${where}: between 1 and 20 rows are required`)
+  return raw.map((r: unknown, i: number) => {
+    const o = (r && typeof r === "object" ? r : {}) as Record<string, unknown>
+    const from = reqInt(o.floor_from, `${where}.rows[${i}].floor_from`, FLOOR_MIN, FLOOR_MAX)
+    const to = reqInt(o.floor_to ?? from, `${where}.rows[${i}].floor_to`, FLOOR_MIN, FLOOR_MAX)
+    if (to < from) throw new HttpError(400, `${where}.rows[${i}]: floor_to must be >= floor_from`)
+    const tpl = optStr(o.template, "template", 40)
+    return {
+      floor_from: from, floor_to: to,
+      per_floor: reqInt(o.per_floor, `${where}.rows[${i}].per_floor`, 1, 50),
+      kind: reqEnum(o.kind ?? "apartment", `${where}.rows[${i}].kind`, LOT_KINDS),
+      surface_m2: optNum(o.surface_m2, "surface_m2", 0, 100000, 0),
+      tantiemes: optInt(o.tantiemes, "tantiemes", 0, 1_000_000, 0),
+      common: !!o.common,
+      template: tpl || undefined,
+    }
+  })
+}
+
+// Generates many lots at once (dry_run: only returns what would be created).
+add("POST", "/residences/:rid/units/generate", async (c) => {
+  const { rid } = await need(c, true)
+  const template = reqStr(c.body.template ?? "{b}-{f}{n2}", "template", 40)
+  const rawB = Array.isArray(c.body.buildings) ? c.body.buildings : []
+  if (rawB.length < 1 || rawB.length > MAX_BUILDINGS_PER_REQUEST) throw new HttpError(400, `Between 1 and ${MAX_BUILDINGS_PER_REQUEST} buildings are required`)
+  const buildings: BuildingSpec[] = rawB.map((b: unknown, i: number) => {
+    const o = (b && typeof b === "object" ? b : {}) as Record<string, unknown>
+    return { name: typeof o.name === "string" ? o.name.trim().slice(0, 30) : "", rows: parseRows(o.rows, `buildings[${i}]`) }
+  })
+  const names = buildings.map((b) => b.name).filter(Boolean)
+  if (new Set(names.map((x) => x.toLowerCase())).size !== names.length) throw new HttpError(400, "Building names must be different")
+  const target = c.body.target_apartments === undefined || c.body.target_apartments === null || c.body.target_apartments === "" ? null : reqInt(c.body.target_apartments, "target_apartments", 1, LIMITS.units)
+  const plan = planLots({ template, buildings, targetApartments: target })
+  if (!plan.lots.length) throw new HttpError(400, "Nothing to generate")
+  if (plan.lots.length > MAX_LOTS_PER_REQUEST) throw new HttpError(400, `At most ${MAX_LOTS_PER_REQUEST} lots per generation`)
+  const existing = (await c.db.prepare("SELECT number FROM units WHERE residence_id = ?").bind(rid).all<{ number: string }>()).results ?? []
+  if (existing.length + plan.lots.length > LIMITS.units) throw new HttpError(409, "Unit limit reached")
+  const seen = new Set(existing.map((e) => e.number.toLowerCase()))
+  const dups: string[] = []
+  for (const l of plan.lots) {
+    if (l.number.length > 20) throw new HttpError(400, `Lot number too long: ${l.number}`)
+    const k = l.number.toLowerCase()
+    if (seen.has(k)) dups.push(l.number)
+    seen.add(k)
+  }
+  if (dups.length) throw new HttpError(409, `Duplicate lot numbers: ${dups.slice(0, 5).join(", ")}${dups.length > 5 ? "…" : ""}`)
+  const preview = { count: plan.lots.length, apartments: plan.apartments, by_building: plan.byBuilding, sample: plan.lots.slice(0, 12).map((l) => l.number), last: plan.lots[plan.lots.length - 1].number }
+  if (c.body.dry_run) return { dry_run: true, ...preview }
+
+  const st = await subStatus(c.db, rid)
+  if (st.maxUnits !== null && existing.length + plan.lots.length > st.maxUnits) throw new HttpError(402, "Plan limit reached: upgrade your Syndic plan to add more lots")
+  // buildings: reuse by name, create the missing ones
+  const have = new Map(((await c.db.prepare("SELECT id, name FROM buildings WHERE residence_id = ?").bind(rid).all<{ id: string; name: string }>()).results ?? []).map((b) => [b.name.toLowerCase(), b.id]))
+  const newB: unknown[][] = []
+  for (const b of plan.byBuilding) {
+    if (b.name && !have.has(b.name.toLowerCase())) { const id = crypto.randomUUID(); have.set(b.name.toLowerCase(), id); newB.push([id, rid, b.name]) }
+  }
+  const unitRows = plan.lots.map((l) => [crypto.randomUUID(), rid, l.number, l.floor, l.kind, l.surface_m2, l.tantiemes, l.building ? have.get(l.building.toLowerCase()) ?? null : null, l.common ? 1 : 0])
+  await c.db.batch([
+    ...multiInsert(c.db, "buildings", ["id", "residence_id", "name"], newB),
+    ...multiInsert(c.db, "units", ["id", "residence_id", "number", "floor", "kind", "surface_m2", "tantiemes", "building_id", "common"], unitRows),
+  ])
+  return { dry_run: false, ...preview }
+}, 201)
+
+// Updates up to 200 lots in one request (quick entry of surfaces, tantiemes...).
+add("POST", "/residences/:rid/units/bulk", async (c) => {
+  const { rid } = await need(c, true)
+  const raw = Array.isArray(c.body.updates) ? c.body.updates : []
+  if (raw.length < 1 || raw.length > 200) throw new HttpError(400, "Between 1 and 200 updates are required")
+  const stmts: D1StatementLike[] = []
+  const ids = new Set<string>()
+  raw.forEach((u: unknown, i: number) => {
+    const o = (u && typeof u === "object" ? u : {}) as Record<string, unknown>
+    const id = reqId(o.id, `updates[${i}].id`)
+    if (ids.has(id)) throw new HttpError(400, "Duplicate lot in updates")
+    ids.add(id)
+    const sets: string[] = []
+    const vals: unknown[] = []
+    if (o.number !== undefined) { sets.push("number = ?"); vals.push(reqStr(o.number, "number", 20)) }
+    if (o.floor !== undefined) { sets.push("floor = ?"); vals.push(reqInt(o.floor, "floor", FLOOR_MIN, FLOOR_MAX)) }
+    if (o.kind !== undefined) { sets.push("kind = ?"); vals.push(reqEnum(o.kind, "kind", LOT_KINDS)) }
+    if (o.surface_m2 !== undefined) { sets.push("surface_m2 = ?"); vals.push(optNum(o.surface_m2, "surface_m2", 0, 100000, 0)) }
+    if (o.tantiemes !== undefined) { sets.push("tantiemes = ?"); vals.push(reqInt(o.tantiemes, "tantiemes", 0, 1_000_000)) }
+    if (o.common !== undefined) { sets.push("common = ?"); vals.push(o.common ? 1 : 0) }
+    if (!sets.length) throw new HttpError(400, "Nothing to update")
+    stmts.push(c.db.prepare(`UPDATE units SET ${sets.join(", ")} WHERE id = ? AND residence_id = ?`).bind(...vals, id, rid))
+  })
+  const found = await c.db.prepare(`SELECT COUNT(*) AS n FROM units WHERE residence_id = ? AND id IN (${[...ids].map(() => "?").join(",")})`).bind(rid, ...ids).first<{ n: number }>()
+  if ((found?.n ?? 0) !== ids.size) throw new HttpError(404, "Unit not found")
+  try {
+    await c.db.batch(stmts)
+  } catch (e) { uniqueGuard(e) }
+  return { updated: stmts.length }
+})
+
+// Sets the tantiemes of every billed lot in proportion to its surface so that the total is `total` (default 1000).
+add("POST", "/residences/:rid/units/auto-tantiemes", async (c) => {
+  const { rid } = await need(c, true)
+  const total = reqInt(c.body.total ?? 1000, "total", 100, 1_000_000)
+  const rows = (await c.db.prepare("SELECT id, surface_m2 FROM units WHERE residence_id = ? AND common = 0 ORDER BY number").bind(rid).all<{ id: string; surface_m2: number }>()).results ?? []
+  if (!rows.length) throw new HttpError(400, "No billed lots")
+  const missing = rows.filter((r) => !(r.surface_m2 > 0)).length
+  if (missing) throw new HttpError(400, `${missing} lots have no surface yet`)
+  const parts = spread(total, rows.map((r) => Math.round(r.surface_m2 * 100)))
+  const stmts: D1StatementLike[] = []
+  rows.forEach((r, i) => stmts.push(c.db.prepare("UPDATE units SET tantiemes = ? WHERE id = ?").bind(parts[i], r.id)))
+  for (let i = 0; i < stmts.length; i += 90) await c.db.batch(stmts.slice(i, i + 90))
+  return { updated: rows.length, total }
+})
+
+// ── other income of the residence (e.g. rent of the shops it owns) ──────────
+
+add("GET", "/residences/:rid/incomes", async (c) => {
+  const { rid } = await need(c, true)
+  const rows = await c.db.prepare("SELECT i.id, i.label, i.amount, i.received_at, u.number AS unit FROM syndic_incomes i LEFT JOIN units u ON u.id = i.unit_id WHERE i.residence_id = ? ORDER BY i.received_at DESC, i.created_at DESC LIMIT 500").bind(rid).all<Row>()
+  return { incomes: rows.results ?? [] }
+})
+
+add("POST", "/residences/:rid/incomes", async (c) => {
+  const { rid } = await need(c, true)
+  const unitId = optId(c.body.unit_id, "unit_id")
+  if (unitId) {
+    const ok = await c.db.prepare("SELECT 1 AS ok FROM units WHERE id = ? AND residence_id = ?").bind(unitId, rid).first()
+    if (!ok) throw new HttpError(400, "Invalid lot")
+  }
+  const id = crypto.randomUUID()
+  await c.db.prepare("INSERT INTO syndic_incomes (id, residence_id, label, amount, received_at, unit_id, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, rid, reqStr(c.body.label, "label", 120), reqMoney(c.body.amount, "amount"), reqDate(c.body.received_at ?? today(), "received_at"), unitId, c.user.uid).run()
+  return { income: { id } }
+}, 201)
+
+add("DELETE", "/residences/:rid/incomes/:iid", async (c) => {
+  const { rid } = await need(c, true)
+  await c.db.prepare("DELETE FROM syndic_incomes WHERE id = ? AND residence_id = ?").bind(reqId(c.p.iid, "income"), rid).run()
   return { ok: true }
 })
 
@@ -488,9 +699,10 @@ add("POST", "/residences/:rid/calls", async (c) => {
     }
   })
 
+  const onlyBuilding = await checkBuilding(c, rid, optId(c.body.building_id, "building_id"))
   const unitRows = await c.db
-    .prepare("SELECT u.id, u.number, u.tantiemes, u.surface_m2, u.owner_member_id, m.uid AS owner_uid FROM units u LEFT JOIN syndic_members m ON m.id = u.owner_member_id WHERE u.residence_id = ? ORDER BY u.number")
-    .bind(rid)
+    .prepare(`SELECT u.id, u.number, u.tantiemes, u.surface_m2, u.owner_member_id, m.uid AS owner_uid FROM units u LEFT JOIN syndic_members m ON m.id = u.owner_member_id WHERE u.residence_id = ? AND u.common = 0${onlyBuilding ? " AND u.building_id = ?" : ""} ORDER BY u.number`)
+    .bind(...(onlyBuilding ? [rid, onlyBuilding] : [rid]))
     .all<{ id: string; number: string; tantiemes: number; surface_m2: number; owner_member_id: string | null; owner_uid: string | null }>()
   const units = unitRows.results ?? []
   if (!units.length) throw new HttpError(400, "Add units before issuing a charge call")
@@ -821,7 +1033,8 @@ add("GET", "/residences/:rid/summary", async (c) => {
     .bind(...(mine ? [rid, today(), m.id] : [rid, today()]))
     .first<Row>()
   const exp = await c.db.prepare("SELECT COALESCE(SUM(amount), 0) AS total FROM expenses WHERE residence_id = ?").bind(rid).first<{ total: number }>()
-  const tant = await c.db.prepare("SELECT COALESCE(SUM(tantiemes), 0) AS total FROM units WHERE residence_id = ?").bind(rid).first<{ total: number }>()
+  const tant = await c.db.prepare("SELECT COALESCE(SUM(tantiemes), 0) AS total FROM units WHERE residence_id = ? AND common = 0").bind(rid).first<{ total: number }>()
+  const inc = await c.db.prepare("SELECT COALESCE(SUM(amount), 0) AS total FROM syndic_incomes WHERE residence_id = ?").bind(rid).first<{ total: number }>()
   const arrears = mine
     ? []
     : ((
@@ -843,7 +1056,8 @@ add("GET", "/residences/:rid/summary", async (c) => {
     overdue: Number(agg?.overdue ?? 0),
     open_count: Number(agg?.open_count ?? 0),
     expenses_total: exp?.total ?? 0,
-    balance: collected - (exp?.total ?? 0),
+    other_income_total: mine ? 0 : inc?.total ?? 0,
+    balance: collected + (mine ? 0 : inc?.total ?? 0) - (exp?.total ?? 0),
     tantiemes_total: tant?.total ?? 0,
     arrears,
   }

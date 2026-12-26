@@ -1,5 +1,16 @@
 // Server errors are English; this shows them in the user's language. Unknown messages stay as they are.
 const FR_AR: Record<string, [string, string]> = {
+  "A lot of this building has invoices and cannot be deleted": ["Un lot de cet immeuble a des factures : suppression impossible", "يوجد فواتير لإحدى وحدات هذه العمارة: لا يمكن الحذف"],
+  "Between 1 and 200 updates are required": ["Entre 1 et 200 modifications sont requises", "مطلوب بين 1 و200 تعديل"],
+  "Building names must be different": ["Les noms d'immeubles doivent être différents", "يجب أن تكون أسماء العمارات مختلفة"],
+  "Building not found": ["Immeuble introuvable", "العمارة غير موجودة"],
+  "Duplicate lot in updates": ["Lot en double dans les modifications", "وحدة مكررة في التعديلات"],
+  "Invalid building": ["Immeuble invalide", "عمارة غير صالحة"],
+  "Invalid lot": ["Lot invalide", "وحدة غير صالحة"],
+  "No billed lots": ["Aucun lot facturable", "لا توجد وحدات قابلة للفوترة"],
+  "Nothing to generate": ["Rien à générer : vérifiez les étages et le nombre de lots", "لا شيء للإنشاء: تحقق من الطوابق وعدد الوحدات"],
+  "This building already exists": ["Cet immeuble existe déjà", "هذه العمارة موجودة بالفعل"],
+  "This building still has lots": ["Cet immeuble contient encore des lots", "لا تزال هذه العمارة تحتوي على وحدات"],
   "Invalid referral code": ["Code de parrainage invalide.", "رمز الدعوة غير صالح."],
   "You cannot use your own referral code": ["Vous ne pouvez pas utiliser votre propre code.", "لا يمكنك استعمال رمز الدعوة الخاص بك."],
   "You already used a referral code": ["Vous avez déjà utilisé un code de parrainage.", "لقد استعملت رمز دعوة من قبل."],
@@ -114,6 +125,11 @@ const FR_AR: Record<string, [string, string]> = {
 }
 
 const PATTERNS: Array<[RegExp, (m: RegExpExecArray, lang: "fr" | "ar") => string]> = [
+  [/^Between 1 and (\d+) buildings are required$/, (m, l) => (l === "fr" ? `Entre 1 et ${m[1]} immeubles sont requis` : `مطلوب بين 1 و${m[1]} عمارة`)],
+  [/^At most (\d+) lots per generation$/, (m, l) => (l === "fr" ? `Maximum ${m[1]} lots par génération` : `الحد الأقصى ${m[1]} وحدة في كل عملية`)],
+  [/^Lot number too long: (.+)$/, (m, l) => (l === "fr" ? `Numéro de lot trop long (20 caractères max) : ${m[1]}` : `رقم الوحدة طويل جدا (20 حرفا كحد أقصى): ${m[1]}`)],
+  [/^Duplicate lot numbers: (.+)$/, (m, l) => (l === "fr" ? `Numéros de lots déjà utilisés : ${m[1]}` : `أرقام وحدات مستعملة بالفعل: ${m[1]}`)],
+  [/^(\d+) lots have no surface yet$/, (m, l) => (l === "fr" ? `${m[1]} lots n'ont pas encore de surface` : `${m[1]} وحدة بدون مساحة بعد`)],
   [/^Free limit reached \((\d+) active files\): subscribe to add more$/, (m, l) => (l === "fr" ? `Limite gratuite atteinte (${m[1]} dossiers actifs) : abonnez-vous pour en ajouter.` : `تم بلوغ الحد المجاني (${m[1]} ملفات نشطة): اشترك لإضافة المزيد.`)],
   [/^Storage quota reached \((\d+) MB\)(: subscribe to Extra storage for more)?$/, (m, l) => (l === "fr" ? `Espace de stockage plein (${m[1]} Mo).${m[2] ? " Abonnez-vous à « Stockage + » pour plus d'espace." : ""}` : `امتلأت مساحة التخزين (${m[1]} ميغابايت).${m[2] ? " اشترك في «تخزين إضافي» للمزيد." : ""}`)],
   [/^At most (\d+) (items|photos per item)$/, (m, l) => (l === "fr" ? `Maximum ${m[1]} ${m[2] === "items" ? "éléments" : "photos par élément"}.` : `الحد الأقصى ${m[1]} ${m[2] === "items" ? "عنصرا" : "صور لكل عنصر"}.`)],

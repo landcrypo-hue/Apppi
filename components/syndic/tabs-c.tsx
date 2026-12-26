@@ -18,6 +18,52 @@ function FileLink({ id, name }: { id: string; name: string }) {
   return <StoredFileButton id={id} name={name} />
 }
 
+
+function OtherIncomes({ rid, currency }: { rid: string; currency: string }) {
+  const { t, money, date } = useI18n()
+  const ask = useConfirm()
+  const inc = useLoad(() => api<{ incomes: Row[] }>(`/api/syndic/residences/${rid}/incomes`), [rid])
+  const { busy, err, run } = useBusy()
+  const [open, setOpen] = useState(false)
+  const [f, setF] = useState({ label: "", amount: "", received_at: today() })
+  const list = inc.data?.incomes ?? []
+  const total = list.reduce((a, e) => a + Number(e.amount), 0)
+  const add = () =>
+    run(
+      () => api(`/api/syndic/residences/${rid}/incomes`, { method: "POST", body: { label: f.label, amount: f.amount, received_at: f.received_at } }),
+      () => { setF({ ...f, label: "", amount: "" }); inc.reload() },
+    )
+  const del = (id: string) => ask({ message: t("common.confirmDelete"), danger: true }).then((ok) => ok && run(() => api(`/api/syndic/residences/${rid}/incomes/${id}`, { method: "DELETE" }), inc.reload))
+  return (
+    <Card>
+      <CardContent className="space-y-3 p-4">
+        <button type="button" className="flex w-full items-center justify-between text-start" onClick={() => setOpen(!open)}>
+          <span className="font-semibold">{t("lot.otherIncome")}{list.length > 0 ? ` · ${money(total, currency)}` : ""}</span>
+          <span className="text-muted-foreground">{open ? "−" : "+"}</span>
+        </button>
+        {open && (
+          <>
+            <p className="text-xs text-muted-foreground">{t("inc.hint")}</p>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label={t("syn.description")}><input className={inputCls} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} placeholder={t("inc.example")} /></Field>
+              <Field label={t("syn.amount")}><input className={inputCls} inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+            </div>
+            <Field label={t("common.date")}><input className={inputCls} type="date" value={f.received_at} onChange={(e) => setF({ ...f, received_at: e.target.value })} /></Field>
+            <ErrorNote message={err} />
+            <Button className="w-full" disabled={busy || !f.label.trim() || !f.amount} onClick={add}>{t("common.add")}</Button>
+            {list.map((e) => (
+              <div key={e.id} className="flex items-center justify-between gap-2 border-t pt-2">
+                <div className="min-w-0"><p className="truncate text-sm font-medium">{e.label}</p><p className="text-xs text-muted-foreground">{date(e.received_at)}</p></div>
+                <div className="flex items-center gap-1"><span className="font-semibold text-green-700">+{money(e.amount, currency)}</span><Button variant="ghost" size="icon" onClick={() => del(e.id)} aria-label={t("common.delete")}><Trash2 className="h-4 w-4 text-destructive" /></Button></div>
+              </div>
+            ))}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 export function ExpensesTab({ rid, role, currency }: TabProps) {
   const { t, money, date } = useI18n()
   const ask = useConfirm()
@@ -36,6 +82,7 @@ export function ExpensesTab({ rid, role, currency }: TabProps) {
   const del = (id: string) => ask({ message: t("common.confirmDelete"), danger: true }).then((ok) => ok && run(() => api(`/api/syndic/residences/${rid}/expenses/${id}`, { method: "DELETE" }), ex.reload))
   return (
     <div className="space-y-4">
+      {mgr && <OtherIncomes rid={rid} currency={currency} />}
       {mgr && (
         <Card>
           <CardContent className="space-y-3 p-4">

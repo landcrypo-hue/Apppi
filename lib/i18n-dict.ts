@@ -2728,7 +2728,7 @@ export const DICT: Record<string, [string, string, string]> = {
  "lot.step2": ["Floors and lots per building", "Étages et lots par immeuble", "الطوابق والوحدات في كل عمارة"],
  "lot.step3": ["Lot numbering", "Numérotation des lots", "ترقيم الوحدات"],
  "lot.withBuildings": ["Several buildings", "Plusieurs immeubles", "عدة عمارات"],
- "lot.noBuilding": ["No building (shops, parkings…)", "Sans immeuble (commerces, parkings…)", "بدون عمارة (محلات، مواقف…)"],
+ "lot.noBuilding": ["No building", "Sans immeuble", "بدون عمارة"],
  "lot.naming": ["Building names", "Noms des immeubles", "أسماء العمارات"],
  "lot.nameLetters": ["Letters (A, B, C…)", "Lettres (A, B, C…)", "حروف (A, B, C…)"],
  "lot.nameNumbers": ["Numbers (1, 2, 3…)", "Numéros (1, 2, 3…)", "أرقام (1, 2, 3…)"],

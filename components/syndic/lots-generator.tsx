@@ -64,8 +64,8 @@ export function LotsGenerator({ rid, onDone, onCancel }: { rid: string; onDone: 
         <div className="space-y-2 rounded-md border p-3">
           <p className="text-sm font-medium">1. {t("lot.step1")}</p>
           <div className="grid grid-cols-2 gap-2">
-            <Button type="button" size="sm" variant={mode === "many" ? "default" : "outline"} onClick={() => { setMode("many"); setPreview(null) }}>{t("lot.withBuildings")}</Button>
-            <Button type="button" size="sm" variant={mode === "none" ? "default" : "outline"} onClick={() => { setMode("none"); setPreview(null) }}>{t("lot.noBuilding")}</Button>
+            <Button type="button" size="sm" className="h-auto min-w-0 whitespace-normal py-2 text-center leading-tight" variant={mode === "many" ? "default" : "outline"} onClick={() => { setMode("many"); setPreview(null) }}>{t("lot.withBuildings")}</Button>
+            <Button type="button" size="sm" className="h-auto min-w-0 whitespace-normal py-2 text-center leading-tight" variant={mode === "none" ? "default" : "outline"} onClick={() => { setMode("none"); setPreview(null) }}>{t("lot.noBuilding")}</Button>
           </div>
           {mode === "many" && (
             <>

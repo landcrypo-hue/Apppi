@@ -227,7 +227,7 @@ function InviteButton() {
   const invite = async () => {
     let url = window.location.origin
     try {
-      const r = await api<{ code: string }>("/api/referrals")
+      const r = await api<{ code: string | null }>("/api/referrals")
       if (r?.code) url = `${url}/?ref=${r.code}`
     } catch {}
     const text = `${t("invite.text")} ${t("invite.pi")}`

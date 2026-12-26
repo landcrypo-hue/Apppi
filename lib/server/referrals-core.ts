@@ -31,6 +31,18 @@ export async function codeFor(db: D1DatabaseLike, uid: string): Promise<string> 
   throw new Error("Could not create a referral code")
 }
 
+// A "subscriber" has a paid plan that is still running (Locations, Dossiers, Stockage) or a paid Syndic residence that they manage.
+// Only subscribers get a referral code, so that a free month is never given to somebody who has never paid.
+export async function isSubscriber(db: D1DatabaseLike, uid: string): Promise<boolean> {
+  const plan = await db.prepare("SELECT 1 AS ok FROM plan_subscriptions WHERE uid = ? AND ends_at > datetime('now') LIMIT 1").bind(uid).first()
+  if (plan) return true
+  const syn = await db
+    .prepare("SELECT 1 AS ok FROM syndic_members m JOIN syndic_subscriptions s ON s.residence_id = m.residence_id WHERE m.uid = ? AND m.role = 'manager' AND s.active_until > datetime('now') LIMIT 1")
+    .bind(uid)
+    .first()
+  return !!syn
+}
+
 export interface ReferralStats { invited: number; subscribed: number; earned: number; used: number; available: number; cap: number }
 
 export async function statsFor(db: D1DatabaseLike, uid: string): Promise<ReferralStats> {
@@ -59,6 +71,8 @@ export async function rewardReferrer(db: D1DatabaseLike, inviteeUid: string): Pr
   try {
     const ref = await db.prepare("SELECT referrer_uid FROM referrals WHERE invitee_uid = ? AND rewarded_at IS NULL").bind(inviteeUid).first<{ referrer_uid: string }>()
     if (!ref) return
+    // The referrer must be a subscriber; otherwise the reward waits (it is retried at the invitee's next payment).
+    if (!(await isSubscriber(db, ref.referrer_uid))) return
     await db.prepare("UPDATE referrals SET rewarded_at = datetime('now') WHERE invitee_uid = ? AND rewarded_at IS NULL").bind(inviteeUid).run()
     const st = await statsFor(db, ref.referrer_uid)
     if (st.subscribed <= MAX_REWARDS) await notify(db, [ref.referrer_uid], { kind: "referral", title: "Your referral subscribed: 1 free month", link: "/profile" })

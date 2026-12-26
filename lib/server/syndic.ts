@@ -287,7 +287,7 @@ add("GET", "/residences/:rid/units", async (c) => {
   const { rid } = await need(c)
   const rows = await c.db
     .prepare(
-      `SELECT u.id, u.number, u.floor, u.kind, u.surface_m2, u.tantiemes, u.owner_member_id, u.occupant_name, u.notes, u.building_id, u.common, b.name AS building_name, m.full_name AS owner_name
+      `SELECT u.id, u.number, u.floor, u.kind, u.surface_m2, u.tantiemes, u.owner_member_id, u.occupant_name, u.notes, u.building_id, u.common, u.rent, b.name AS building_name, m.full_name AS owner_name
        FROM units u LEFT JOIN syndic_members m ON m.id = u.owner_member_id LEFT JOIN buildings b ON b.id = u.building_id WHERE u.residence_id = ? ORDER BY b.name, u.floor, u.number`,
     )
     .bind(rid)
@@ -313,6 +313,12 @@ async function checkBuilding(c: Ctx, rid: string, id: string | null): Promise<st
   return id
 }
 
+// Monthly rent of a lot owned by the residence (cents). Empty or 0 means "no rent".
+function optRent(v: unknown): number {
+  if (v === undefined || v === null || v === "" || Number(String(v).replace(",", ".")) === 0) return 0
+  return reqMoney(v, "rent")
+}
+
 add("POST", "/residences/:rid/units", async (c) => {
   const { rid } = await need(c, true)
   const n = await c.db.prepare("SELECT COUNT(*) AS n FROM units WHERE residence_id = ?").bind(rid).first<{ n: number }>()
@@ -328,11 +334,12 @@ add("POST", "/residences/:rid/units", async (c) => {
   await checkOwner(c, rid, ownerId)
   const buildingId = await checkBuilding(c, rid, optId(c.body.building_id, "building_id"))
   const common = c.body.common ? 1 : 0
+  const rent = optRent(c.body.rent)
   const id = crypto.randomUUID()
   try {
     await c.db
-      .prepare("INSERT INTO units (id, residence_id, number, floor, kind, surface_m2, tantiemes, owner_member_id, occupant_name, notes, building_id, common) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(id, rid, number, floor, kind, surface, tant, ownerId, optStr(c.body.occupant_name, "occupant_name", 120), optStr(c.body.notes, "notes", 300), buildingId, common)
+      .prepare("INSERT INTO units (id, residence_id, number, floor, kind, surface_m2, tantiemes, owner_member_id, occupant_name, notes, building_id, common, rent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, rid, number, floor, kind, surface, tant, ownerId, optStr(c.body.occupant_name, "occupant_name", 120), optStr(c.body.notes, "notes", 300), buildingId, common, rent)
       .run()
   } catch (e) { uniqueGuard(e) }
   return { unit: { id, number } }
@@ -356,6 +363,7 @@ add("PATCH", "/residences/:rid/units/:uid", async (c) => {
     sets.push("owner_member_id = ?"); vals.push(ownerId)
   }
   if (c.body.common !== undefined) { sets.push("common = ?"); vals.push(c.body.common ? 1 : 0) }
+  if (c.body.rent !== undefined) { sets.push("rent = ?"); vals.push(optRent(c.body.rent)) }
   if (c.body.building_id !== undefined) { sets.push("building_id = ?"); vals.push(await checkBuilding(c, rid, optId(c.body.building_id, "building_id"))) }
   if (!sets.length) throw new HttpError(400, "Nothing to update")
   try {
@@ -441,7 +449,7 @@ function parseRows(v: unknown, where: string): LotRowSpec[] {
     const tpl = optStr(o.template, "template", 40)
     return {
       floor_from: from, floor_to: to,
-      per_floor: reqInt(o.per_floor, `${where}.rows[${i}].per_floor`, 1, 50),
+      per_floor: reqInt(o.per_floor, `${where}.rows[${i}].per_floor`, 1, 500),
       kind: reqEnum(o.kind ?? "apartment", `${where}.rows[${i}].kind`, LOT_KINDS),
       surface_m2: optNum(o.surface_m2, "surface_m2", 0, 100000, 0),
       tantiemes: optInt(o.tantiemes, "tantiemes", 0, 1_000_000, 0),
@@ -547,7 +555,7 @@ add("POST", "/residences/:rid/units/auto-tantiemes", async (c) => {
 
 add("GET", "/residences/:rid/incomes", async (c) => {
   const { rid } = await need(c, true)
-  const rows = await c.db.prepare("SELECT i.id, i.label, i.amount, i.received_at, u.number AS unit FROM syndic_incomes i LEFT JOIN units u ON u.id = i.unit_id WHERE i.residence_id = ? ORDER BY i.received_at DESC, i.created_at DESC LIMIT 500").bind(rid).all<Row>()
+  const rows = await c.db.prepare("SELECT i.id, i.label, i.amount, i.received_at, i.period, u.number AS unit FROM syndic_incomes i LEFT JOIN units u ON u.id = i.unit_id WHERE i.residence_id = ? ORDER BY i.received_at DESC, i.created_at DESC LIMIT 500").bind(rid).all<Row>()
   return { incomes: rows.results ?? [] }
 })
 
@@ -558,11 +566,65 @@ add("POST", "/residences/:rid/incomes", async (c) => {
     const ok = await c.db.prepare("SELECT 1 AS ok FROM units WHERE id = ? AND residence_id = ?").bind(unitId, rid).first()
     if (!ok) throw new HttpError(400, "Invalid lot")
   }
+  const period = optPeriod(c.body.period)
+  if (unitId && period) {
+    const dup = await c.db.prepare("SELECT 1 AS ok FROM syndic_incomes WHERE unit_id = ? AND period = ?").bind(unitId, period).first()
+    if (dup) throw new HttpError(409, "Rent already recorded for this period")
+  }
   const id = crypto.randomUUID()
-  await c.db.prepare("INSERT INTO syndic_incomes (id, residence_id, label, amount, received_at, unit_id, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, rid, reqStr(c.body.label, "label", 120), reqMoney(c.body.amount, "amount"), reqDate(c.body.received_at ?? today(), "received_at"), unitId, c.user.uid).run()
+  await c.db.prepare("INSERT INTO syndic_incomes (id, residence_id, label, amount, received_at, unit_id, recorded_by, period) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, rid, reqStr(c.body.label, "label", 120), reqMoney(c.body.amount, "amount"), reqDate(c.body.received_at ?? today(), "received_at"), unitId, c.user.uid, period).run()
   return { income: { id } }
 }, 201)
+
+function optPeriod(v: unknown): string | null {
+  if (v === undefined || v === null || v === "") return null
+  if (typeof v !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(v)) throw new HttpError(400, "Invalid period (YYYY-MM)")
+  return v
+}
+
+// Rents of the lots owned by the residence (shops of the shopping centre, parkings…): who still has to pay this month.
+add("GET", "/residences/:rid/rents", async (c) => {
+  const { rid } = await need(c, true)
+  const period = optPeriod(c.q.get("period")) ?? today().slice(0, 7)
+  const rows = await c.db
+    .prepare(
+      `SELECT u.id, u.number, u.floor, u.kind, u.occupant_name, u.rent, b.name AS building_name,
+              (SELECT i.received_at FROM syndic_incomes i WHERE i.unit_id = u.id AND i.period = ?2 LIMIT 1) AS paid_at
+       FROM units u LEFT JOIN buildings b ON b.id = u.building_id
+       WHERE u.residence_id = ?1 AND u.common = 1 AND u.rent > 0 ORDER BY b.name, u.floor, u.number LIMIT 1000`,
+    )
+    .bind(rid, period)
+    .all<Row>()
+  const list = rows.results ?? []
+  const expected = list.reduce((a, r) => a + Number(r.rent), 0)
+  const collected = list.reduce((a, r) => a + (r.paid_at ? Number(r.rent) : 0), 0)
+  return { period, rents: list, expected, collected }
+})
+
+add("POST", "/residences/:rid/rents/collect", async (c) => {
+  const { rid } = await need(c, true)
+  const period = optPeriod(c.body.period)
+  if (!period) throw new HttpError(400, "Invalid period (YYYY-MM)")
+  const ids = Array.isArray(c.body.unit_ids) ? (c.body.unit_ids as unknown[]).map((x) => reqId(x, "unit")) : []
+  if (ids.length < 1 || ids.length > 200) throw new HttpError(400, "Between 1 and 200 lots are required")
+  const receivedAt = reqDate(c.body.received_at ?? today(), "received_at")
+  const rows: unknown[][] = []
+  for (let i = 0; i < ids.length; i += 40) {
+    const part = ids.slice(i, i + 40)
+    const q = await c.db
+      .prepare(
+        `SELECT u.id, u.number, u.rent FROM units u WHERE u.residence_id = ? AND u.common = 1 AND u.rent > 0 AND u.id IN (${part.map(() => "?").join(",")})
+         AND NOT EXISTS (SELECT 1 FROM syndic_incomes i WHERE i.unit_id = u.id AND i.period = ?)`,
+      )
+      .bind(rid, ...part, period)
+      .all<{ id: string; number: string; rent: number }>()
+    for (const u of q.results ?? []) rows.push([crypto.randomUUID(), rid, `Rent ${u.number} ${period}`, u.rent, receivedAt, u.id, c.user.uid, period])
+  }
+  if (!rows.length) throw new HttpError(409, "Rent already recorded for this period")
+  await c.db.batch(multiInsert(c.db, "syndic_incomes", ["id", "residence_id", "label", "amount", "received_at", "unit_id", "recorded_by", "period"], rows))
+  return { recorded: rows.length }
+})
 
 add("DELETE", "/residences/:rid/incomes/:iid", async (c) => {
   const { rid } = await need(c, true)

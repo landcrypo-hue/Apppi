@@ -45,6 +45,13 @@ export function LotsGenerator({ rid, onDone, onCancel }: { rid: string; onDone: 
     const rws = rows.map((r) => ({ floor_from: Number(r.from), floor_to: Number(r.to), per_floor: Number(r.per), kind: r.kind, surface_m2: Number(String(r.surface).replace(",", ".")) || 0, common: r.common, template: r.template.trim() || undefined }))
     return { template, dry_run: dry, target_apartments: target ? Number(target) : undefined, buildings: names().map((name) => ({ name, rows: rws })) }
   }
+  const applyMall = () => {
+    setMode("many"); setNaming("list"); setList("Centre commercial"); setTarget(""); setPreset("custom"); setCustom("{f}{n2}"); setPreview(null)
+    setRows([
+      newRow({ from: "-1", to: "-1", per: "100", kind: "parking", surface: "12", common: true, template: "P{s3}" }),
+      newRow({ from: "0", to: "3", per: "12", kind: "shop", surface: "45", common: true, template: "L{f}{n2}" }),
+    ])
+  }
   const setRow = (i: number, p: Partial<RowF>) => { setPreview(null); setRows(rows.map((r, k) => (k === i ? { ...r, ...p } : r))) }
   const check = () =>
     run(async () => {
@@ -61,6 +68,10 @@ export function LotsGenerator({ rid, onDone, onCancel }: { rid: string; onDone: 
           <p className="text-xs text-muted-foreground">{t("lot.genHint")}</p>
         </div>
 
+        <button type="button" onClick={applyMall} className="w-full rounded-md border border-dashed border-[#c8962c] bg-[#c8962c]/10 p-3 text-start text-sm">
+          <span className="font-semibold">🏬 {t("lot.mallPreset")}</span>
+          <span className="block text-xs text-muted-foreground">{t("lot.mallPresetHint")}</span>
+        </button>
         <div className="space-y-2 rounded-md border p-3">
           <p className="text-sm font-medium">1. {t("lot.step1")}</p>
           <div className="grid grid-cols-2 gap-2">

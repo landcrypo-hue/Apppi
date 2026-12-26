@@ -1,5 +1,8 @@
 // Server errors are English; this shows them in the user's language. Unknown messages stay as they are.
 const FR_AR: Record<string, [string, string]> = {
+  "Rent already recorded for this period": ["Loyer déjà encaissé pour cette période, ou lot sans loyer", "تم تسجيل الكراء لهذه الفترة بالفعل أو لا كراء للوحدة"],
+  "Invalid period (YYYY-MM)": ["Période invalide (AAAA-MM)", "فترة غير صالحة (YYYY-MM)"],
+  "Between 1 and 200 lots are required": ["Entre 1 et 200 lots sont requis", "مطلوب بين 1 و200 وحدة"],
   "A lot of this building has invoices and cannot be deleted": ["Un lot de cet immeuble a des factures : suppression impossible", "يوجد فواتير لإحدى وحدات هذه العمارة: لا يمكن الحذف"],
   "Between 1 and 200 updates are required": ["Entre 1 et 200 modifications sont requises", "مطلوب بين 1 و200 تعديل"],
   "Building names must be different": ["Les noms d'immeubles doivent être différents", "يجب أن تكون أسماء العمارات مختلفة"],

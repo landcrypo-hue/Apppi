@@ -11,6 +11,7 @@ import { PortalCard } from "@/components/portal/portal-card"
 import { api } from "@/lib/api-client"
 import { AutoTantiemes, BuildingsManager, QuickEntry } from "./lots-tools"
 import { LotsGenerator } from "./lots-generator"
+import { RentEditor } from "./rents"
 import { Empty, ErrorNote, Field, Loading, UNIT_KINDS, inputCls, num, useBusy, useLoad, type Row, type TabProps } from "./common"
 
 export function OverviewTab({ rid, role, currency }: TabProps) {
@@ -70,7 +71,7 @@ export function UnitsTab({ rid, role }: TabProps) {
   const blds = useLoad(() => api<{ buildings: Row[] }>(`/api/syndic/residences/${rid}/buildings`), [rid])
   const members = useLoad(() => (mgr ? api<{ members: Row[] }>(`/api/syndic/residences/${rid}/members`) : Promise.resolve({ members: [] as Row[] })), [rid, mgr])
   const { busy, err, run } = useBusy()
-  const [f, setF] = useState({ number: "", floor: "0", kind: "apartment", surface: "", tant: "", owner: "", building: "", common: false })
+  const [f, setF] = useState({ number: "", floor: "0", kind: "apartment", surface: "", tant: "", owner: "", building: "", common: false, tenant: "", rent: "" })
   const [panel, setPanel] = useState<"" | "add" | "gen" | "quick" | "auto" | "blds">("")
   const [q, setQ] = useState("")
   const [fb, setFb] = useState("")
@@ -81,7 +82,7 @@ export function UnitsTab({ rid, role }: TabProps) {
 
   const add = () =>
     run(
-      () => api(`/api/syndic/residences/${rid}/units`, { method: "POST", body: { number: f.number, floor: f.floor, kind: f.kind, surface_m2: num(f.surface), tantiemes: f.tant || 0, owner_member_id: f.owner || undefined, building_id: f.building || undefined, common: f.common } }),
+      () => api(`/api/syndic/residences/${rid}/units`, { method: "POST", body: { number: f.number, floor: f.floor, kind: f.kind, surface_m2: num(f.surface), tantiemes: f.tant || 0, owner_member_id: f.owner || undefined, building_id: f.building || undefined, common: f.common, occupant_name: f.common && f.tenant ? f.tenant : undefined, rent: f.common ? f.rent : undefined } }),
       () => { setF({ ...f, number: "", surface: "", tant: "" }); reloadAll() },
     )
   const setOwner = (uid: string, owner: string) =>
@@ -140,6 +141,12 @@ export function UnitsTab({ rid, role }: TabProps) {
               </select>
             </Field>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.common} onChange={(e) => setF({ ...f, common: e.target.checked })} />{t("lot.common")}</label>
+            {f.common && (
+              <div className="grid grid-cols-2 gap-3">
+                <Field label={t("lot.tenant")}><input className={inputCls} value={f.tenant} onChange={(e) => setF({ ...f, tenant: e.target.value })} /></Field>
+                <Field label={t("lot.rent")}><input className={inputCls} inputMode="decimal" value={f.rent} onChange={(e) => setF({ ...f, rent: e.target.value })} /></Field>
+              </div>
+            )}
             <ErrorNote message={err} />
             <Button className="w-full" disabled={busy || !f.number.trim()} onClick={add}>{t("common.add")}</Button>
           </CardContent>
@@ -178,7 +185,7 @@ export function UnitsTab({ rid, role }: TabProps) {
                         </div>
                         {mgr && <Button variant="ghost" size="icon" onClick={() => del(u.id)} aria-label={t("common.delete")}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
                       </div>
-                      {u.common ? null : mgr ? (
+                      {u.common ? (mgr ? <RentEditor rid={rid} u={u} onSaved={units.reload} /> : null) : mgr ? (
                         <select className={inputCls} value={u.owner_member_id ?? ""} onChange={(e) => setOwner(u.id, e.target.value)}>
                           <option value="">{t("syn.noOwner")}</option>
                           {owners.map((m) => <option key={m.id} value={m.id}>{m.full_name}</option>)}

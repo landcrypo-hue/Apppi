@@ -10,6 +10,7 @@ import { useI18n } from "@/contexts/i18n-context"
 import { useConfirm } from "@/components/confirm-dialog"
 import { api } from "@/lib/api-client"
 import { StoredFileButton } from "@/components/stored-file"
+import { RentsSection } from "./rents"
 import { DOC_KINDS, EXPENSE_CATS, Empty, ErrorNote, Field, FilePicker, Loading, StatusBadge, inputCls, useBusy, useLoad, type Row, type TabProps } from "./common"
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -19,10 +20,10 @@ function FileLink({ id, name }: { id: string; name: string }) {
 }
 
 
-function OtherIncomes({ rid, currency }: { rid: string; currency: string }) {
+function OtherIncomes({ rid, currency, reloadKey }: { rid: string; currency: string; reloadKey?: number }) {
   const { t, money, date } = useI18n()
   const ask = useConfirm()
-  const inc = useLoad(() => api<{ incomes: Row[] }>(`/api/syndic/residences/${rid}/incomes`), [rid])
+  const inc = useLoad(() => api<{ incomes: Row[] }>(`/api/syndic/residences/${rid}/incomes`), [rid, reloadKey])
   const { busy, err, run } = useBusy()
   const [open, setOpen] = useState(false)
   const [f, setF] = useState({ label: "", amount: "", received_at: today() })
@@ -72,6 +73,7 @@ export function ExpensesTab({ rid, role, currency }: TabProps) {
   const { busy, err, run } = useBusy()
   const [f, setF] = useState({ category: "water", label: "", amount: "", spent_at: today(), supplier: "" })
   const [file, setFile] = useState<{ id: string } | null>(null)
+  const [incKey, setIncKey] = useState(0)
   const list = ex.data?.expenses ?? []
   const total = list.reduce((a, e) => a + Number(e.amount), 0)
   const add = () =>
@@ -82,7 +84,8 @@ export function ExpensesTab({ rid, role, currency }: TabProps) {
   const del = (id: string) => ask({ message: t("common.confirmDelete"), danger: true }).then((ok) => ok && run(() => api(`/api/syndic/residences/${rid}/expenses/${id}`, { method: "DELETE" }), ex.reload))
   return (
     <div className="space-y-4">
-      {mgr && <OtherIncomes rid={rid} currency={currency} />}
+      {mgr && <RentsSection rid={rid} currency={currency} onChanged={() => setIncKey((k) => k + 1)} />}
+      {mgr && <OtherIncomes rid={rid} currency={currency} reloadKey={incKey} />}
       {mgr && (
         <Card>
           <CardContent className="space-y-3 p-4">

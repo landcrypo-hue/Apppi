@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Copy, Plus, Trash2, Undo2 } from "lucide-react"
+import { Copy, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -150,7 +150,7 @@ function InvoiceDetail({ rid, id, mgr, currency, onChanged }: { rid: string; id:
               </div>
               <div className="flex">
                 <Button variant="ghost" size="icon" aria-label={t("syn.copyReceipt")} onClick={() => copyReceipt(p)}><Copy className="h-4 w-4" /></Button>
-                {mgr && <Button variant="ghost" size="icon" aria-label={t("syn.voidPayment")} onClick={() => voidPay(p.id)}><Undo2 className="h-4 w-4 text-destructive" /></Button>}
+                {mgr && <Button variant="ghost" size="icon" aria-label={t("syn.voidPayment")} onClick={() => voidPay(p.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
               </div>
             </div>
           ))}

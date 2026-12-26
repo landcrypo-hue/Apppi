@@ -80,7 +80,7 @@ export function StatsView({ onBack }: { onBack: () => void }) {
                           <div className="w-1/2 rounded-t bg-green-500" style={{ height: `${(x.income_cents / max) * 100}%` }} />
                           <div className="w-1/2 rounded-t bg-red-400" style={{ height: `${(x.expenses_cents / max) * 100}%` }} />
                         </div>
-                        <span className="text-[9px] text-muted-foreground">{monthName(x.month).slice(0, 3)}</span>
+                        <span className="text-[9px] text-muted-foreground">{monthName(x.month).replace(".", "").slice(0, 4)}</span>
                       </div>
                     ))}
                   </div>

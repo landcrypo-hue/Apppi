@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Copy, Link2, MessageCircle, RefreshCw, ShieldOff } from "lucide-react"
+import { CheckCircle2, Copy, Link2, MessageCircle, RefreshCw, ShieldOff } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -67,11 +67,17 @@ export function PortalCard({ base, name, phone, cur, kind }: { base: string; nam
           <div className="space-y-2 border-t pt-3">
             <p className="text-sm font-semibold">{t("portal.requests")}</p>
             {reqs.map((r: Row) => (
-              <div key={r.id} className="flex items-start justify-between gap-2 rounded-md bg-muted/50 p-2 text-sm">
+              <div key={r.id} className={`flex items-start justify-between gap-2 rounded-md border p-2 text-sm ${r.status === "done" ? "border-green-600/30 bg-green-600/10" : "border-amber-500/50 bg-amber-500/10"}`}>
                 <div className="min-w-0">
-                  <p className={`font-medium ${r.status === "done" ? "line-through opacity-60" : ""}`}>{r.title}</p>
+                  <p className="flex items-center gap-1.5 font-medium">
+                    {r.status === "done" ? <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" /> : <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-amber-500" />}
+                    <span className="min-w-0 break-words">{r.title}</span>
+                  </p>
                   {r.body && <p className="whitespace-pre-wrap text-xs text-muted-foreground">{r.body}</p>}
-                  <p className="text-[11px] text-muted-foreground">{date(String(r.created_at).slice(0, 10))}</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    <span className={`me-1.5 font-semibold ${r.status === "done" ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400"}`}>{r.status === "done" ? t("portal.handled") : t("portal.new")}</span>
+                    {date(String(r.created_at).slice(0, 10))}
+                  </p>
                 </div>
                 <Button size="sm" variant="outline" className="h-7 shrink-0 text-xs" disabled={busy} onClick={() => mark(r)}>{r.status === "done" ? t("portal.reopen") : t("portal.markDone")}</Button>
               </div>

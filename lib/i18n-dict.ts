@@ -2720,4 +2720,6 @@ export const DICT: Record<string, [string, string, string]> = {
  "fin.cat.utilities": ["Water, electricity, internet", "Eau, électricité, internet", "ماء وكهرباء وإنترنت"],
  "fin.cat.fees": ["Agency or management fees", "Frais d'agence ou de gestion", "أتعاب الوكالة أو التدبير"],
  "fin.cat.other": ["Other", "Autre", "أخرى"],
+ "portal.handled": ["Handled", "Traité", "تمت المعالجة"],
+ "portal.new": ["New", "Nouveau", "جديد"],
 }

@@ -13,13 +13,15 @@ export const PLAN_DEFS: Record<PlanKey, { caps: number[]; m1: number[]; m12: num
   storage: { caps: [1], m1: [1], m12: [10] },
 }
 
-// Syndic: tier by number of units (lots) of the residence.
+// Syndic: tier by number of billed lots (lots owned by the residence itself never count) of the residence.
 export const SYNDIC_TIERS = [
   { max: 10, m1: 1, m12: 10 },
   { max: 30, m1: 2, m12: 20 },
   { max: 60, m1: 3, m12: 30 },
   { max: 120, m1: 5, m12: 50 },
-  { max: 100000, m1: 8, m12: 80 },
+  { max: 250, m1: 8, m12: 80 },
+  { max: 500, m1: 12, m12: 120 },
+  { max: 1000, m1: 18, m12: 180 },
 ]
 
 export const planServiceId = (plan: PlanKey, tier: number, months: 1 | 12) => `plan-${plan}-t${tier}-${months}m`

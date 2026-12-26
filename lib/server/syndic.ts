@@ -203,8 +203,16 @@ add("PATCH", "/residences/:rid", async (c) => {
   return { ok: true }
 })
 
+// Lots that count for the plan: only billed lots. Shops and parkings owned by the residence are free.
 async function unitCount(c: Ctx, rid: string): Promise<number> {
-  return (await c.db.prepare("SELECT COUNT(*) AS n FROM units WHERE residence_id = ?").bind(rid).first<{ n: number }>())?.n ?? 0
+  return (await c.db.prepare("SELECT COUNT(*) AS n FROM units WHERE residence_id = ? AND common = 0").bind(rid).first<{ n: number }>())?.n ?? 0
+}
+
+// Plan limit on billed lots when some lots stop belonging to the residence (common -> billed).
+async function assertPlanFits(c: Ctx, rid: string, extraBilled: number) {
+  if (extraBilled <= 0) return
+  const st = await subStatus(c.db, rid)
+  if (st.maxUnits !== null && (await unitCount(c, rid)) + extraBilled > st.maxUnits) throw new HttpError(402, "Plan limit reached: upgrade your Syndic plan to add more lots")
 }
 
 add("GET", "/residences/:rid/subscription", async (c) => {
@@ -324,7 +332,7 @@ add("POST", "/residences/:rid/units", async (c) => {
   const n = await c.db.prepare("SELECT COUNT(*) AS n FROM units WHERE residence_id = ?").bind(rid).first<{ n: number }>()
   if ((n?.n ?? 0) >= LIMITS.units) throw new HttpError(409, "Unit limit reached")
   const st = await subStatus(c.db, rid)
-  if (st.maxUnits !== null && (n?.n ?? 0) + 1 > st.maxUnits) throw new HttpError(402, "Plan limit reached: upgrade your Syndic plan to add more lots")
+  if (st.maxUnits !== null && !c.body.common && (await unitCount(c, rid)) + 1 > st.maxUnits) throw new HttpError(402, "Plan limit reached: upgrade your Syndic plan to add more lots")
   const number = reqStr(c.body.number, "number", 20)
   const floor = optInt(c.body.floor, "floor", -5, 100, 0)
   const kind = optEnum(c.body.kind, "kind", UNIT_KINDS, "apartment")
@@ -366,6 +374,10 @@ add("PATCH", "/residences/:rid/units/:uid", async (c) => {
   if (c.body.rent !== undefined) { sets.push("rent = ?"); vals.push(optRent(c.body.rent)) }
   if (c.body.building_id !== undefined) { sets.push("building_id = ?"); vals.push(await checkBuilding(c, rid, optId(c.body.building_id, "building_id"))) }
   if (!sets.length) throw new HttpError(400, "Nothing to update")
+  if (c.body.common !== undefined && !c.body.common) {
+    const cur = await c.db.prepare("SELECT common FROM units WHERE id = ? AND residence_id = ?").bind(uid, rid).first<{ common: number }>()
+    if (cur?.common) await assertPlanFits(c, rid, 1)
+  }
   try {
     await c.db.prepare(`UPDATE units SET ${sets.join(", ")} WHERE id = ? AND residence_id = ?`).bind(...vals, uid, rid).run()
   } catch (e) { uniqueGuard(e) }
@@ -490,7 +502,7 @@ add("POST", "/residences/:rid/units/generate", async (c) => {
   if (c.body.dry_run) return { dry_run: true, ...preview }
 
   const st = await subStatus(c.db, rid)
-  if (st.maxUnits !== null && existing.length + plan.lots.length > st.maxUnits) throw new HttpError(402, "Plan limit reached: upgrade your Syndic plan to add more lots")
+  if (st.maxUnits !== null && (await unitCount(c, rid)) + plan.lots.filter((l) => !l.common).length > st.maxUnits) throw new HttpError(402, "Plan limit reached: upgrade your Syndic plan to add more lots")
   // buildings: reuse by name, create the missing ones
   const have = new Map(((await c.db.prepare("SELECT id, name FROM buildings WHERE residence_id = ?").bind(rid).all<{ id: string; name: string }>()).results ?? []).map((b) => [b.name.toLowerCase(), b.id]))
   const newB: unknown[][] = []
@@ -530,6 +542,11 @@ add("POST", "/residences/:rid/units/bulk", async (c) => {
   })
   const found = await c.db.prepare(`SELECT COUNT(*) AS n FROM units WHERE residence_id = ? AND id IN (${[...ids].map(() => "?").join(",")})`).bind(rid, ...ids).first<{ n: number }>()
   if ((found?.n ?? 0) !== ids.size) throw new HttpError(404, "Unit not found")
+  const toBilled = raw.filter((u: any) => u && u.common !== undefined && !u.common).map((u: any) => u.id as string)
+  if (toBilled.length) {
+    const was = await c.db.prepare(`SELECT COUNT(*) AS n FROM units WHERE residence_id = ? AND common = 1 AND id IN (${toBilled.map(() => "?").join(",")})`).bind(rid, ...toBilled).first<{ n: number }>()
+    await assertPlanFits(c, rid, was?.n ?? 0)
+  }
   try {
     await c.db.batch(stmts)
   } catch (e) { uniqueGuard(e) }

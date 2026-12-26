@@ -133,3 +133,16 @@
 .art-svg .fg { fill: var(--gold); }
 .art-svg .fi { fill: var(--ink); stroke: none; }
 .art-svg .sg { stroke: var(--gold); }
+
+
+/* Press feedback on every button + header animations */
+button, [role="button"] { transition: transform 0.12s ease, background-color 0.18s ease, box-shadow 0.18s ease; }
+button:not(:disabled):active, [role="button"]:active { transform: scale(0.94); }
+@keyframes bell-ring {
+  0%, 22%, 100% { transform: rotate(0); }
+  3% { transform: rotate(16deg); } 6% { transform: rotate(-14deg); } 9% { transform: rotate(11deg); }
+  12% { transform: rotate(-8deg); } 15% { transform: rotate(5deg); } 18% { transform: rotate(-2deg); }
+}
+.bell-ring { animation: bell-ring 5s ease-in-out infinite; }
+@keyframes badge-pop { 0% { transform: scale(0.3); } 70% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .bell-ring { animation: none; } button:not(:disabled):active { transform: none; } }

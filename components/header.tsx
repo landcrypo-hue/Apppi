@@ -86,8 +86,8 @@ export function Header() {
         <div className="flex items-center gap-1">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label={t("menu.language")}>
-                <Globe className="h-5 w-5" />
+              <Button variant="ghost" size="icon" className="group data-[state=open]:bg-primary/15 data-[state=open]:text-primary" aria-label={t("menu.language")}>
+                <Globe className="h-5 w-5 transition-transform duration-300 group-data-[state=open]:rotate-180" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -102,10 +102,10 @@ export function Header() {
           </DropdownMenu>
 
           {isAuthenticated && (
-            <Button variant="ghost" size="icon" className="relative" aria-label={t("nav.notifications")} onClick={() => go("/notifications")}>
-              <Bell className="h-5 w-5" />
+            <Button variant="ghost" size="icon" className="relative hover:bg-primary/10" aria-label={t("nav.notifications")} onClick={() => go("/notifications")}>
+              <Bell className={`h-5 w-5 origin-top ${unread > 0 ? "bell-ring text-primary" : ""}`} />
               {unread > 0 && (
-                <span className="absolute -top-0.5 -end-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white">
+                <span className="absolute -top-0.5 -end-0.5 flex h-4 min-w-4 animate-[badge-pop_0.35s_ease-out] items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white">
                   {unread > 9 ? "9+" : unread}
                 </span>
               )}
@@ -115,7 +115,7 @@ export function Header() {
           {isAuthenticated && userData ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="gap-2 bg-transparent">
+                <Button variant="outline" size="sm" className="gap-2 bg-transparent data-[state=open]:border-primary data-[state=open]:bg-primary/10 data-[state=open]:ring-2 data-[state=open]:ring-primary/25">
                   <UserCircle className="h-4 w-4 text-primary" />
                   <span className="max-w-24 truncate">@{userData.username}</span>
                 </Button>

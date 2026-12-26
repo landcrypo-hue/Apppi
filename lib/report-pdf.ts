@@ -220,12 +220,17 @@ export async function buildNetReportPdf(v: NetView, L: NetLabels, rtl: boolean):
     y += 56
   }
   y += 30
-  const cols = [M, M + 460, M + 700, M + 940]
-  const widths = [440, 220, 220, W - 2 * M - 940]
+  const cols = [M, M + 330, M + 575, M + 820]
+  const widths = [320, 245, 245, W - 2 * M - 820]
   const cell = (i: number, text: string, yy: number, align: "s" | "e") => {
     g.textAlign = align === "s" ? start : end
-    const x = align === "s" ? cols[i] : cols[i] + widths[i] - 24
+    const x = align === "s" ? cols[i] : cols[i] + widths[i] - 12
+    // shrink long amounts so columns never overlap
+    const m = /(\d+)px/.exec(g.font); let px = m ? Number(m[1]) : 26
+    const bold = /^(bold|700)/.test(g.font)
+    while (px > 14 && g.measureText(text).width > widths[i] - 24) { px -= 1; g.font = `${bold ? "700 " : ""}${px}px ${FONT}` }
     g.fillText(text, X(x), yy)
+    g.font = `${bold ? "700 " : ""}${m ? m[1] : 26}px ${FONT}`
   }
   g.fillStyle = "#f1eefa"; g.fillRect(M - 10, y - 40, W - 2 * M + 20, 62)
   font(24, true); g.fillStyle = "#4b2e83"

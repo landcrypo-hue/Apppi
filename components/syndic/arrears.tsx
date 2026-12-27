@@ -22,17 +22,20 @@ export function ArrearsTab({ rid, currency }: TabProps) {
   const { t, money, lang, dir, date } = useI18n()
   const [building, setBuilding] = useState("")
   const [minDays, setMinDays] = useState(0)
+  const [scope, setScope] = useState<"overdue" | "upcoming">("overdue")
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
   const [msg, setMsg] = useState("")
   const [doc, setDoc] = useState<{ title: string; mime: string; bytes: Uint8Array } | null>(null)
   const [working, setWorking] = useState("")
   const { busy, err, run, setErr } = useBusy()
   const buildings = useLoad(() => api<{ buildings: Row[] }>(`/api/syndic/residences/${rid}/buildings`), [rid])
-  const qs = `building=${building || ""}&min_days=${minDays}`
-  const list = useLoad(() => api<Row>(`/api/syndic/residences/${rid}/arrears?${qs}`), [rid, building, minDays])
+  const qs = `building=${building || ""}&min_days=${minDays}&scope=${scope}`
+  const list = useLoad(() => api<Row>(`/api/syndic/residences/${rid}/arrears?${qs}`), [rid, building, minDays, scope])
   const info = useLoad(() => api<Row>(`/api/syndic/residences/${rid}`), [rid])
   const resName = String(info.data?.residence?.name ?? "")
   const arrears: Row[] = list.data?.arrears ?? []
+  const up = (list.data?.upcoming ?? { total: 0, lots: 0, next_due: null }) as Row
+  const isUp = scope === "upcoming"
   const mlang = (lang === "fr" || lang === "ar" ? lang : "en") as MsgLang
   const pi = isPiBrowser()
 
@@ -71,7 +74,7 @@ export function ArrearsTab({ rid, currency }: TabProps) {
   }
 
   const prep = async (kind: Kind): Promise<Row[]> => {
-    const rows = kind === "arrears" ? arrears : await fetchAll(kind)
+    const rows = kind === "arrears" ? ((await api<Row>(`/api/syndic/residences/${rid}/arrears?building=${building || ""}&min_days=${minDays}&scope=overdue`)).arrears as Row[]) : await fetchAll(kind)
     return rows.map((r) => {
       const o: Row = { ...r }
       if (kind === "lots") { o.kind = t("kind." + r.kind); o.own_by_residence = r.own_by_residence ? t("arr.yes") : "" }
@@ -156,7 +159,7 @@ export function ArrearsTab({ rid, currency }: TabProps) {
           <option value="none">{t("lot.noBuilding")}</option>
           {(buildings.data?.buildings ?? []).map((b: Row) => <option key={b.id} value={b.id}>{b.name}</option>)}
         </select>
-        <select className={inputCls} value={minDays} onChange={(e) => setMinDays(Number(e.target.value))} aria-label={t("arr.minDays")}>
+        <select className={inputCls} disabled={isUp} value={minDays} onChange={(e) => setMinDays(Number(e.target.value))} aria-label={t("arr.minDays")}>
           <option value={0}>{t("arr.anyLate")}</option>
           {[30, 60, 90].map((n) => <option key={n} value={n}>{t("arr.daysPlus", { n })}</option>)}
         </select>
@@ -164,13 +167,21 @@ export function ArrearsTab({ rid, currency }: TabProps) {
 
       {list.loading && !list.data ? <Loading /> : (
         <>
-          <Card><CardContent className="space-y-1 p-4">
-            <p className="text-xs text-muted-foreground">{t("arr.total")}</p>
-            <p className="text-2xl font-bold tabular-nums text-destructive">{money(list.data?.total ?? 0, currency)}</p>
-            <p className="text-sm text-muted-foreground">{t("arr.lotsLate", { n: list.data?.lots ?? 0 })}</p>
-          </CardContent></Card>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setScope("overdue")} className={`rounded-xl border p-3 text-start ${!isUp ? "ring-2 ring-destructive" : ""}`} aria-pressed={!isUp}>
+              <p className="text-xs text-muted-foreground">{t("arr.total")}</p>
+              <p className="text-xl font-bold tabular-nums text-destructive">{money(isUp ? 0 : list.data?.total ?? 0, currency)}</p>
+              <p className="text-xs text-muted-foreground">{isUp ? t("arr.tapSee") : t("arr.lotsLate", { n: list.data?.lots ?? 0 })}</p>
+            </button>
+            <button type="button" onClick={() => setScope("upcoming")} className={`rounded-xl border p-3 text-start ${isUp ? "ring-2 ring-primary" : ""}`} aria-pressed={isUp}>
+              <p className="text-xs text-muted-foreground">{t("arr.upcoming")}</p>
+              <p className="text-xl font-bold tabular-nums">{money(up.total, currency)}</p>
+              <p className="text-xs text-muted-foreground">{up.lots > 0 ? t("arr.upcomingSub", { n: up.lots, d: date(up.next_due) }) : t("arr.upcomingNone")}</p>
+            </button>
+          </div>
+          {isUp && <p className="rounded-md bg-muted p-2 text-xs">{t("arr.upcomingHelp")}</p>}
 
-          {(list.data?.by_building as Row[] | undefined)?.length ? (
+          {!isUp && (list.data?.by_building as Row[] | undefined)?.length ? (
             <div className="space-y-1">
               <p className="text-xs font-medium text-muted-foreground">{t("arr.byBuilding")}</p>
               {(list.data!.by_building as Row[]).slice(0, 30).map((b) => (
@@ -182,7 +193,7 @@ export function ArrearsTab({ rid, currency }: TabProps) {
             </div>
           ) : null}
 
-          {arrears.length > 0 && (
+          {arrears.length > 0 && !isUp && (
             <div className="space-y-2">
               <Button className="h-auto w-full gap-2 whitespace-normal py-2" disabled={busy} onClick={remind}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <BellRing className="h-4 w-4" />}{t("arr.remindAll")}
@@ -192,17 +203,22 @@ export function ArrearsTab({ rid, currency }: TabProps) {
             </div>
           )}
 
-          {arrears.length === 0 ? <Empty text={t("arr.none")} /> : (
+          {arrears.length === 0 ? (
+            <div className="space-y-2 rounded-md border border-dashed p-5 text-center text-sm text-muted-foreground">
+              <p className="font-medium text-foreground">{!list.data?.has_invoices ? t("arr.noInvoicesTitle") : isUp ? t("arr.upcomingNone") : t("arr.none")}</p>
+              {!list.data?.has_invoices ? <p>{t("arr.noInvoicesHelp")}</p> : !isUp && up.lots > 0 ? <p>{t("arr.noneButUpcoming", { n: up.lots, d: date(up.next_due) })}</p> : null}
+            </div>
+          ) : (
             <div className="divide-y rounded-md border">
               {arrears.slice(0, 200).map((r) => (
                 <div key={r.unit_id} className="flex items-center justify-between gap-2 p-3">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold">{[r.building_name, r.number].filter(Boolean).join(" · ")}</p>
-                    <p className="truncate text-xs text-muted-foreground">{r.owner_name || t("arr.noOwner")} · {t("arr.late", { n: r.days_late })} · {t("arr.invoices", { n: r.invoices })}</p>
+                    <p className="truncate text-xs text-muted-foreground">{r.owner_name || t("arr.noOwner")} · {isUp ? (r.days_late >= 0 ? t("arr.dueToday") : t("arr.dueIn", { n: -r.days_late })) : t("arr.late", { n: r.days_late })} · {t("arr.invoices", { n: r.invoices })}</p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
-                    <span className="text-sm font-semibold tabular-nums text-destructive">{money(r.due, currency)}</span>
-                    {r.phone && <Button size="icon" variant="ghost" aria-label="WhatsApp" onClick={() => wa(r)}><MessageCircle className="h-4 w-4 text-green-600" /></Button>}
+                    <span className={`text-sm font-semibold tabular-nums ${isUp ? "" : "text-destructive"}`}>{money(r.due, currency)}</span>
+                    {r.phone && !isUp && <Button size="icon" variant="ghost" aria-label="WhatsApp" onClick={() => wa(r)}><MessageCircle className="h-4 w-4 text-green-600" /></Button>}
                   </div>
                 </div>
               ))}

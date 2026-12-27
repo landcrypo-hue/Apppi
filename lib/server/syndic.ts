@@ -1111,8 +1111,8 @@ function arrearsFilter(src: { get(k: string): string | null } | Record<string, u
 }
 
 // One row per lot with overdue invoices (due date before today), oldest debt first.
-async function loadArrears(c: Ctx, rid: string, f: ArrearsFilter) {
-  const where = ["i.residence_id = ?1", "i.status IN ('unpaid','partial')", "i.due_date < ?2"]
+async function loadArrears(c: Ctx, rid: string, f: ArrearsFilter, upcoming = false) {
+  const where = ["i.residence_id = ?1", "i.status IN ('unpaid','partial')", upcoming ? "i.due_date >= ?2" : "i.due_date < ?2"]
   const vals: unknown[] = [rid, today()]
   if (f.building === "none") where.push("u.building_id IS NULL")
   else if (f.building) { where.push(`u.building_id = ?${vals.length + 1}`); vals.push(f.building) }
@@ -1124,7 +1124,7 @@ async function loadArrears(c: Ctx, rid: string, f: ArrearsFilter) {
               CAST(julianday(?2) - julianday(MIN(i.due_date)) AS INTEGER) AS days_late
        FROM invoices i JOIN units u ON u.id = i.unit_id LEFT JOIN buildings b ON b.id = u.building_id
        LEFT JOIN syndic_members mm ON mm.id = COALESCE(i.member_id, u.owner_member_id)
-       WHERE ${where.join(" AND ")} GROUP BY u.id HAVING due > 0 AND days_late >= ${f.minDays}
+       WHERE ${where.join(" AND ")} GROUP BY u.id HAVING due > 0${upcoming ? "" : ` AND days_late >= ${f.minDays}`}
        ORDER BY days_late DESC, due DESC LIMIT ${MAX_ARREARS_ROWS}`,
     )
     .bind(...vals)
@@ -1134,7 +1134,19 @@ async function loadArrears(c: Ctx, rid: string, f: ArrearsFilter) {
 
 add("GET", "/residences/:rid/arrears", async (c) => {
   const { rid } = await need(c, true)
-  const list = await loadArrears(c, rid, arrearsFilter(c.q))
+  const f = arrearsFilter(c.q)
+  const upcoming = c.q.get("scope") === "upcoming"
+  const list = await loadArrears(c, rid, f, upcoming)
+  // Not yet due: shown separately so "overdue" stays a true overdue figure.
+  const up = await c.db
+    .prepare(
+      `SELECT COALESCE(SUM(i.amount - i.paid), 0) AS total, COUNT(DISTINCT i.unit_id) AS lots, MIN(i.due_date) AS next_due
+       FROM invoices i JOIN units u ON u.id = i.unit_id
+       WHERE i.residence_id = ?1 AND i.status IN ('unpaid','partial') AND i.due_date >= ?2${f.building === "none" ? " AND u.building_id IS NULL" : f.building ? " AND u.building_id = ?3" : ""}`,
+    )
+    .bind(...(f.building && f.building !== "none" ? [rid, today(), f.building] : [rid, today()]))
+    .first<{ total: number; lots: number; next_due: string | null }>()
+  const anyInv = await c.db.prepare("SELECT COUNT(*) AS n FROM invoices WHERE residence_id = ? AND status <> 'cancelled'").bind(rid).first<{ n: number }>()
   const byB = new Map<string, { building: string; building_id: string | null; lots: number; due: number }>()
   for (const r of list) {
     const key = String(r.building_id ?? "none")
@@ -1144,7 +1156,10 @@ add("GET", "/residences/:rid/arrears", async (c) => {
     byB.set(key, e)
   }
   const total = list.reduce((a, r) => a + Number(r.due), 0)
-  return { arrears: list, by_building: Array.from(byB.values()).sort((a, b) => b.due - a.due), total, lots: list.length, truncated: list.length >= MAX_ARREARS_ROWS }
+  return {
+    arrears: list, by_building: Array.from(byB.values()).sort((a, b) => b.due - a.due), total, lots: list.length, truncated: list.length >= MAX_ARREARS_ROWS,
+    scope: upcoming ? "upcoming" : "overdue", upcoming: { total: up?.total ?? 0, lots: up?.lots ?? 0, next_due: up?.next_due ?? null }, has_invoices: (anyInv?.n ?? 0) > 0,
+  }
 })
 
 // In-app reminder to the owners (with a linked account) of the lots in arrears. At most one per owner per 7 days.

@@ -2,6 +2,7 @@
 
 import { PlanCard } from "@/components/plan-card"
 import { ReferralCard } from "@/components/referral/referral-card"
+import { MyDataCard } from "@/components/account/my-data-card"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useTheme } from "next-themes"
@@ -76,6 +77,8 @@ function ProfileBody() {
           </Button>
         </CardContent>
       </Card>
+
+      <MyDataCard />
 
       <Button variant="destructive" className="w-full gap-2" onClick={() => { logout(); router.push("/") }}>
         <LogOut className="h-4 w-4" /> {t("menu.logout")}

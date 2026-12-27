@@ -1,5 +1,10 @@
 // Server errors are English; this shows them in the user's language. Unknown messages stay as they are.
 const FR_AR: Record<string, [string, string]> = {
+  "Limit reached for this residence": ["Limite atteinte pour cette résidence", "تم بلوغ الحد الأقصى لهذه الإقامة"],
+  "Supplier not found": ["Prestataire introuvable", "مزوّد الخدمة غير موجود"],
+  "Hand over or delete your residences first": ["Réglez d'abord vos résidences (transmettre ou supprimer)", "سوّوا إقاماتكم أولًا (تسليم أو حذف)"],
+  "Type your username to confirm deletion": ["Tapez votre nom d'utilisateur pour confirmer la suppression", "اكتبوا اسم المستخدم لتأكيد الحذف"],
+  "Administrator accounts cannot be deleted here": ["Les comptes administrateur ne peuvent pas être supprimés ici", "لا يمكن حذف حسابات المشرفين من هنا"],
   "Read-only access: board members can only consult": ["Accès en lecture seule : les membres du bureau peuvent seulement consulter", "وصول للقراءة فقط: يمكن لأعضاء المكتب الاطلاع فقط"],
   "Reserved for the president and the treasurer": ["Réservé au président et au trésorier", "مخصص للرئيس وأمين المال"],
   "Reserved for the president": ["Réservé au président", "مخصص للرئيس"],

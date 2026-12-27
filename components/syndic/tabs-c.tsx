@@ -75,6 +75,7 @@ export function ExpensesTab({ rid, role, title, currency }: TabProps) {
   const mgr = role === "manager"
   const pay = perms(role, title).money
   const ex = useLoad(() => api<{ expenses: Row[] }>(`/api/syndic/residences/${rid}/expenses`), [rid])
+  const sup = useLoad(() => (mgr ? api<{ suppliers: Row[] }>(`/api/syndic/residences/${rid}/suppliers`) : Promise.resolve({ suppliers: [] as Row[] })), [rid, mgr])
   const { busy, err, run } = useBusy()
   const [f, setF] = useState({ category: "water", label: "", amount: "", spent_at: today(), supplier: "" })
   const [file, setFile] = useState<{ id: string } | null>(null)
@@ -101,7 +102,7 @@ export function ExpensesTab({ rid, role, title, currency }: TabProps) {
               <Field label={t("syn.description")}><input className={inputCls} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} /></Field>
               <Field label={t("common.date")}><input className={inputCls} type="date" value={f.spent_at} onChange={(e) => setF({ ...f, spent_at: e.target.value })} /></Field>
             </div>
-            <Field label={t("syn.supplier")}><input className={inputCls} value={f.supplier} onChange={(e) => setF({ ...f, supplier: e.target.value })} /></Field>
+            <Field label={t("syn.supplier")}><input className={inputCls} list="supplier-names" value={f.supplier} onChange={(e) => setF({ ...f, supplier: e.target.value })} /><datalist id="supplier-names">{(sup.data?.suppliers ?? []).map((x) => <option key={x.id} value={x.name} />)}</datalist></Field>
             <FilePicker label={t("syn.attachReceipt")} onUploaded={setFile} />
             <ErrorNote message={err} />
             <Button className="w-full" disabled={busy || !f.label.trim() || !f.amount} onClick={add}>{t("common.add")}</Button>

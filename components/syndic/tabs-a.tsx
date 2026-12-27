@@ -263,6 +263,7 @@ export function MembersTab({ rid, role, title }: TabProps) {
       () => api(`/api/syndic/residences/${rid}/members`, { method: "POST", body: { ...f, title: f.role === "manager" ? f.title : undefined, pi_username: f.pi_username || undefined, phone: f.phone || undefined, email: f.email || undefined } }),
       () => { setF({ full_name: "", pi_username: "", phone: "", email: "", role: "owner", title: "board" }); members.reload() },
     )
+  const presidents = (members.data?.members ?? []).filter((x) => x.role === "manager" && x.title === "president").length
   const setTitle = (id: string, v: string) => run(() => api(`/api/syndic/residences/${rid}/members/${id}`, { method: "PATCH", body: { role: "manager", title: v } }), members.reload)
   const del = (id: string) => ask({ message: t("common.confirmDelete"), danger: true }).then((ok) => ok && run(() => api(`/api/syndic/residences/${rid}/members/${id}`, { method: "DELETE" }), members.reload))
 
@@ -306,7 +307,7 @@ export function MembersTab({ rid, role, title }: TabProps) {
               {edit && (m.role !== "manager" || pm.president) && (
                 <div className="flex shrink-0">
                   <Button variant="ghost" size="icon" onClick={() => setPortal(portal === m.id ? null : m.id)} aria-label={t("portal.titleMember")}><Link2 className="h-4 w-4 text-primary" /></Button>
-                  <Button variant="ghost" size="icon" onClick={() => del(m.id)} aria-label={t("common.delete")}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                  {!(m.role === "manager" && m.title === "president" && presidents <= 1) && <Button variant="ghost" size="icon" onClick={() => del(m.id)} aria-label={t("common.delete")}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
                 </div>
               )}
             </CardContent>

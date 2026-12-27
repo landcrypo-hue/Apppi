@@ -44,7 +44,13 @@ export const TRIAL_DAYS = 30
 export const SYNDIC_PLANS = { "syndic-1m": 1, "syndic-12m": 12 } as const
 const CURRENCIES = ["MAD", "EUR", "USD"] as const
 
-const LIMITS = { residencesPerUser: 10, units: 1000, members: 1000, lines: 12 }
+const LIMITS = { residencesPerUser: 10, units: 1000, members: 1000, lines: 12, expenses: 20000, documents: 1000, incidents: 5000, announcements: 1000, meetings: 500, suppliers: 200 }
+
+// Per-residence cap so one account cannot fill the database (limits are generous for real use).
+async function capCount(c: Ctx, table: string, rid: string, max: number) {
+  const n = await c.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE residence_id = ?`).bind(rid).first<{ n: number }>()
+  if ((n?.n ?? 0) >= max) throw new HttpError(429, "Limit reached for this residence")
+}
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
@@ -172,6 +178,8 @@ const AUDIT_RULES: AuditRule[] = [
   { m: "DELETE", re: /^\/residences\/[^/]+\/units\/[^/]+$/, action: "lot.del", pre: (c) => one(c, "SELECT number AS v FROM units WHERE id = ?", c.p.uid) },
   { m: "POST", re: /^\/residences\/[^/]+\/arrears\/remind$/, action: "reminder.send", detail: (_c, r) => String(r.sent ?? "") },
   { m: "POST", re: /^\/residences\/[^/]+\/subscription$/, action: "sub.renew" },
+  { m: "POST", re: /^\/residences\/[^/]+\/suppliers$/, action: "supplier.add", detail: (c) => String(c.body.name ?? "") },
+  { m: "DELETE", re: /^\/residences\/[^/]+\/suppliers\/[^/]+$/, action: "supplier.del", pre: (c) => one(c, "SELECT name AS v FROM syndic_suppliers WHERE id = ?", c.p.sid) },
   { m: "PATCH", re: /^\/residences\/[^/]+$/, action: "residence.edit" },
 ]
 
@@ -351,6 +359,7 @@ add("DELETE", "/residences/:rid", async (c) => {
     by("DELETE FROM buildings WHERE residence_id = ?"),
     by("DELETE FROM syndic_audit WHERE residence_id = ?"),
     by("DELETE FROM syndic_incomes WHERE residence_id = ?"),
+    by("DELETE FROM syndic_suppliers WHERE residence_id = ?"),
     by("DELETE FROM syndic_members WHERE residence_id = ?"),
     by("DELETE FROM residences WHERE id = ?"),
   ])
@@ -1058,6 +1067,7 @@ add("GET", "/residences/:rid/expenses", async (c) => {
 
 add("POST", "/residences/:rid/expenses", async (c) => {
   const { rid } = await need(c, true)
+  await capCount(c, "expenses", rid, LIMITS.expenses)
   const fileId = optId(c.body.file_id, "file_id")
   if (fileId) await assertOwnFile(c, fileId)
   const id = crypto.randomUUID()
@@ -1084,6 +1094,7 @@ add("GET", "/residences/:rid/documents", async (c) => {
 
 add("POST", "/residences/:rid/documents", async (c) => {
   const { rid } = await need(c, true)
+  await capCount(c, "syndic_documents", rid, LIMITS.documents)
   const fileId = reqId(c.body.file_id, "file_id")
   await assertOwnFile(c, fileId)
   const id = crypto.randomUUID()
@@ -1116,6 +1127,7 @@ add("GET", "/residences/:rid/incidents", async (c) => {
 
 add("POST", "/residences/:rid/incidents", async (c) => {
   const { rid } = await need(c)
+  await capCount(c, "incidents", rid, LIMITS.incidents)
   const unitId = optId(c.body.unit_id, "unit_id")
   if (unitId) {
     const ok = await c.db.prepare("SELECT 1 AS ok FROM units WHERE id = ? AND residence_id = ?").bind(unitId, rid).first()
@@ -1160,6 +1172,7 @@ add("GET", "/residences/:rid/announcements", async (c) => {
 
 add("POST", "/residences/:rid/announcements", async (c) => {
   const { rid } = await need(c, true)
+  await capCount(c, "announcements", rid, LIMITS.announcements)
   const title = reqStr(c.body.title, "title", 120)
   const body = reqStr(c.body.body, "body", 2000)
   const id = crypto.randomUUID()
@@ -1182,6 +1195,7 @@ add("GET", "/residences/:rid/meetings", async (c) => {
 
 add("POST", "/residences/:rid/meetings", async (c) => {
   const { rid } = await need(c, true)
+  await capCount(c, "meetings", rid, LIMITS.meetings)
   const title = reqStr(c.body.title, "title", 120)
   const heldAt = reqDateTime(c.body.held_at, "held_at")
   const minutes = optId(c.body.minutes_file_id, "minutes_file_id")
@@ -1393,6 +1407,50 @@ add("GET", "/residences/:rid/audit", async (c) => {
     .all<Row>()
   const list = rows.results ?? []
   return { entries: list.slice(0, 100), more: list.length > 100, next: offset + 100 }
+})
+
+// ── suppliers (private list of the residence's service providers) ─────────
+
+const TRADES = ["plumber", "electrician", "elevator", "cleaning", "gardening", "security", "locksmith", "painter", "lawyer", "insurance", "other"] as const
+
+add("GET", "/residences/:rid/suppliers", async (c) => {
+  const { rid } = await need(c, true)
+  const rows = await c.db
+    .prepare("SELECT id, name, trade, phone, whatsapp, email, notes, created_at FROM syndic_suppliers WHERE residence_id = ? ORDER BY lower(name) LIMIT 300")
+    .bind(rid)
+    .all<Row>()
+  return { suppliers: rows.results ?? [] }
+})
+add("POST", "/residences/:rid/suppliers", async (c) => {
+  const { rid } = await need(c, true)
+  await capCount(c, "syndic_suppliers", rid, LIMITS.suppliers)
+  const id = crypto.randomUUID()
+  await c.db
+    .prepare("INSERT INTO syndic_suppliers (id, residence_id, name, trade, phone, whatsapp, email, notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, rid, reqStr(c.body.name, "name", 120), optEnum(c.body.trade, "trade", TRADES, "other"), optStr(c.body.phone, "phone", 40), optStr(c.body.whatsapp, "whatsapp", 40), optStr(c.body.email, "email", 120), optStr(c.body.notes, "notes", 500), c.user.uid)
+    .run()
+  return { supplier: { id } }
+}, 201)
+add("PATCH", "/residences/:rid/suppliers/:sid", async (c) => {
+  const { rid } = await need(c, true)
+  const sid = reqId(c.p.sid, "supplier")
+  const sets: string[] = []
+  const vals: unknown[] = []
+  if (c.body.name !== undefined) { sets.push("name = ?"); vals.push(reqStr(c.body.name, "name", 120)) }
+  if (c.body.trade !== undefined) { sets.push("trade = ?"); vals.push(reqEnum(c.body.trade, "trade", TRADES)) }
+  for (const k of ["phone", "whatsapp"] as const) if (c.body[k] !== undefined) { sets.push(`${k} = ?`); vals.push(optStr(c.body[k], k, 40)) }
+  if (c.body.email !== undefined) { sets.push("email = ?"); vals.push(optStr(c.body.email, "email", 120)) }
+  if (c.body.notes !== undefined) { sets.push("notes = ?"); vals.push(optStr(c.body.notes, "notes", 500)) }
+  if (!sets.length) throw new HttpError(400, "Nothing to update")
+  const own = await c.db.prepare("SELECT 1 AS ok FROM syndic_suppliers WHERE id = ? AND residence_id = ?").bind(sid, rid).first()
+  if (!own) throw new HttpError(404, "Supplier not found")
+  await c.db.prepare(`UPDATE syndic_suppliers SET ${sets.join(", ")} WHERE id = ? AND residence_id = ?`).bind(...vals, sid, rid).run()
+  return { ok: true }
+})
+add("DELETE", "/residences/:rid/suppliers/:sid", async (c) => {
+  const { rid } = await need(c, true)
+  await c.db.prepare("DELETE FROM syndic_suppliers WHERE id = ? AND residence_id = ?").bind(reqId(c.p.sid, "supplier"), rid).run()
+  return { ok: true }
 })
 
 // ── summary ────────────────────────────────────────────────────────────────

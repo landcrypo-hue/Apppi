@@ -180,6 +180,9 @@ const AUDIT_RULES: AuditRule[] = [
   { m: "POST", re: /^\/residences\/[^/]+\/subscription$/, action: "sub.renew" },
   { m: "POST", re: /^\/residences\/[^/]+\/suppliers$/, action: "supplier.add", detail: (c) => String(c.body.name ?? "") },
   { m: "DELETE", re: /^\/residences\/[^/]+\/suppliers\/[^/]+$/, action: "supplier.del", pre: (c) => one(c, "SELECT name AS v FROM syndic_suppliers WHERE id = ?", c.p.sid) },
+  { m: "POST", re: /^\/residences\/[^/]+\/meetings$/, action: "meeting.add", detail: (c) => String(c.body.title ?? "") },
+  { m: "POST", re: /^\/residences\/[^/]+\/meetings\/[^/]+\/convoke$/, action: "meeting.convoke", pre: (c) => one(c, "SELECT title AS v FROM meetings WHERE id = ?", c.p.mid) },
+  { m: "POST", re: /^\/residences\/[^/]+\/meetings\/[^/]+\/minutes$/, action: "meeting.minutes", pre: (c) => one(c, "SELECT title AS v FROM meetings WHERE id = ?", c.p.mid) },
   { m: "PATCH", re: /^\/residences\/[^/]+$/, action: "residence.edit" },
 ]
 
@@ -1189,7 +1192,7 @@ add("DELETE", "/residences/:rid/announcements/:aid", async (c) => {
 
 add("GET", "/residences/:rid/meetings", async (c) => {
   const { rid } = await need(c)
-  const rows = await c.db.prepare("SELECT id, title, held_at, location, agenda, minutes_file_id FROM meetings WHERE residence_id = ? ORDER BY held_at DESC LIMIT 100").bind(rid).all<Row>()
+  const rows = await c.db.prepare("SELECT id, title, held_at, location, agenda, minutes_file_id, minutes, convoked_at FROM meetings WHERE residence_id = ? ORDER BY held_at DESC LIMIT 100").bind(rid).all<Row>()
   return { meetings: rows.results ?? [] }
 })
 
@@ -1208,6 +1211,55 @@ add("POST", "/residences/:rid/meetings", async (c) => {
   await notify(c.db, await memberUids(c.db, rid, c.user.uid), { kind: "meeting", title: "Meeting scheduled", body: `${title} - ${heldAt.replace("T", " ")}`, link: link(rid, "news") })
   return { meeting: { id } }
 }, 201)
+
+// Formal notice: notifies every linked member again (the creation notice is easy to miss). Once per 12 hours per meeting.
+add("POST", "/residences/:rid/meetings/:mid/convoke", async (c) => {
+  const { rid } = await need(c, true)
+  const mid = reqId(c.p.mid, "meeting")
+  const m = await c.db.prepare("SELECT title, held_at, convoked_at FROM meetings WHERE id = ? AND residence_id = ?").bind(mid, rid).first<{ title: string; held_at: string; convoked_at: string | null }>()
+  if (!m) throw new HttpError(404, "Meeting not found")
+  const recent = await c.db.prepare("SELECT 1 AS ok FROM meetings WHERE id = ? AND convoked_at IS NOT NULL AND convoked_at > datetime('now', '-12 hours')").bind(mid).first()
+  if (recent) throw new HttpError(429, "Notice already sent in the last 12 hours")
+  const uids = await memberUids(c.db, rid, c.user.uid)
+  await notify(c.db, uids, { kind: "meeting", title: "General meeting notice", body: `${m.title} - ${m.held_at.replace("T", " ")}`, link: link(rid, "news") })
+  await c.db.prepare("UPDATE meetings SET convoked_at = datetime('now') WHERE id = ?").bind(mid).run()
+  return { sent: uids.length }
+})
+
+// Minutes (procès-verbal) typed in by the bureau: attendance, one decision per agenda point with the votes, free notes.
+const MINUTES_MAX = 12000
+function cleanMinutes(body: Record<string, unknown>): string {
+  const n = (v: unknown, f: string) => optInt(v, f, 0, 100000, 0)
+  const pts = Array.isArray(body.points) ? body.points : []
+  if (pts.length > 40) throw new HttpError(400, "Too many agenda points")
+  const out = {
+    present: n(body.present, "present"),
+    represented: n(body.represented, "represented"),
+    total: n(body.total, "total"),
+    chair: optStr(body.chair, "chair", 120) ?? "",
+    secretary: optStr(body.secretary, "secretary", 120) ?? "",
+    notes: optStr(body.notes, "notes", 3000) ?? "",
+    points: pts.map((p: any) => ({
+      title: reqStr(p?.title, "title", 200),
+      decision: optStr(p?.decision, "decision", 600) ?? "",
+      for: n(p?.for, "for"),
+      against: n(p?.against, "against"),
+      abstain: n(p?.abstain, "abstain"),
+    })),
+  }
+  const json = JSON.stringify(out)
+  if (json.length > MINUTES_MAX) throw new HttpError(400, "Minutes are too long")
+  return json
+}
+add("POST", "/residences/:rid/meetings/:mid/minutes", async (c) => {
+  const { rid } = await need(c, true)
+  const mid = reqId(c.p.mid, "meeting")
+  const json = cleanMinutes(c.body)
+  const ok = await c.db.prepare("SELECT 1 AS ok FROM meetings WHERE id = ? AND residence_id = ?").bind(mid, rid).first()
+  if (!ok) throw new HttpError(404, "Meeting not found")
+  await c.db.prepare("UPDATE meetings SET minutes = ? WHERE id = ? AND residence_id = ?").bind(json, mid, rid).run()
+  return { ok: true }
+})
 
 add("DELETE", "/residences/:rid/meetings/:mid", async (c) => {
   const { rid } = await need(c, true)

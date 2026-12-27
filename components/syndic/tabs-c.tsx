@@ -11,6 +11,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { api } from "@/lib/api-client"
 import { StoredFileButton } from "@/components/stored-file"
 import { RentsSection } from "./rents"
+import { MeetingCard } from "./meetings"
 import { DOC_KINDS, EXPENSE_CATS, Empty, ErrorNote, Field, FilePicker, Loading, StatusBadge, inputCls, perms, useBusy, useLoad, type Row, type TabProps } from "./common"
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -258,6 +259,8 @@ export function NewsTab({ rid, role, title: bt }: TabProps) {
   const mgr = perms(role, bt).write
   const news = useLoad(() => api<{ announcements: Row[] }>(`/api/syndic/residences/${rid}/announcements`), [rid])
   const meet = useLoad(() => api<{ meetings: Row[] }>(`/api/syndic/residences/${rid}/meetings`), [rid])
+  const res = useLoad(() => api<{ residence: Row }>(`/api/syndic/residences/${rid}`), [rid])
+  const resName = String(res.data?.residence?.name ?? "")
   const a = useBusy()
   const m = useBusy()
   const [an, setAn] = useState({ title: "", body: "" })
@@ -282,15 +285,8 @@ export function NewsTab({ rid, role, title: bt }: TabProps) {
             <Button className="w-full" disabled={m.busy || !mt.title.trim() || !mt.held_at} onClick={schedule}>{t("syn.schedule")}</Button>
           </CardContent></Card>
         )}
-        {meet.loading ? <Loading /> : (meet.data?.meetings ?? []).length === 0 ? <Empty text={t("syn.noMeetings")} /> : (meet.data?.meetings ?? []).map((x) => (
-          <Card key={x.id}><CardContent className="flex items-start justify-between gap-2 p-3">
-            <div>
-              <p className="font-semibold">{x.title}</p>
-              <p className="text-xs text-muted-foreground">{[date(x.held_at), x.location].filter(Boolean).join(" · ")}</p>
-              {x.agenda && <p className="mt-1 whitespace-pre-line text-sm">{x.agenda}</p>}
-            </div>
-            {mgr && <Button variant="ghost" size="icon" onClick={() => delM(x.id)} aria-label={t("common.delete")}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
-          </CardContent></Card>
+        {meet.loading && !meet.data ? <Loading /> : (meet.data?.meetings ?? []).length === 0 ? <Empty text={t("syn.noMeetings")} /> : (meet.data?.meetings ?? []).map((x) => (
+          <MeetingCard key={x.id} rid={rid} m={x} resName={resName} edit={mgr} onChanged={meet.reload} onDelete={() => delM(x.id)} />
         ))}
       </section>
       <section className="space-y-3">

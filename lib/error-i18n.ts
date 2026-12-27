@@ -1,5 +1,9 @@
 // Server errors are English; this shows them in the user's language. Unknown messages stay as they are.
 const FR_AR: Record<string, [string, string]> = {
+  "Notice already sent in the last 12 hours": ["Avis déjà envoyé au cours des 12 dernières heures", "تم إرسال الإشعار خلال الـ12 ساعة الماضية"],
+  "Meeting not found": ["Assemblée introuvable", "الاجتماع غير موجود"],
+  "Too many agenda points": ["Trop de points à l'ordre du jour", "نقاط جدول الأعمال كثيرة جدًا"],
+  "Minutes are too long": ["Le procès-verbal est trop long", "المحضر طويل جدًا"],
   "Limit reached for this residence": ["Limite atteinte pour cette résidence", "تم بلوغ الحد الأقصى لهذه الإقامة"],
   "Supplier not found": ["Prestataire introuvable", "مزوّد الخدمة غير موجود"],
   "Hand over or delete your residences first": ["Réglez d'abord vos résidences (transmettre ou supprimer)", "سوّوا إقاماتكم أولًا (تسليم أو حذف)"],

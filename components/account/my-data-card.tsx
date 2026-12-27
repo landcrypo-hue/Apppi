@@ -10,6 +10,7 @@ import { useI18n } from "@/contexts/i18n-context"
 import { usePiAuth } from "@/contexts/pi-auth-context"
 import { api } from "@/lib/api-client"
 import { saveFile, safeName } from "@/lib/file-out"
+import { localizeNotification } from "@/lib/error-i18n"
 import { buildTablePdf } from "@/lib/syndic-pdf"
 
 type Row = Record<string, any>
@@ -17,11 +18,11 @@ const isPiBrowser = () => typeof window !== "undefined" && (typeof (window as an
 const PDF_ROWS_MAX = 400
 const inputCls = "flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
 
-// One readable line per record, for the PDF copy of "my data".
-const line = (r: Row) => Object.values(r).filter((v) => v !== null && v !== undefined && v !== "").map(String).join(" · ").slice(0, 160)
+const day = (v: unknown) => String(v ?? "").slice(0, 10)
+const join = (...a: unknown[]) => a.filter((v) => v !== null && v !== undefined && v !== "").map(String).join(" · ").slice(0, 170)
 
 export function MyDataCard() {
-  const { t, lang, dir, date } = useI18n()
+  const { t, dir, date, money } = useI18n()
   const { userData, logout } = usePiAuth()
   const router = useRouter()
   const [busy, setBusy] = useState("")
@@ -50,9 +51,28 @@ export function MyDataCard() {
       const data = await load()
       const rows: Array<Record<string, string>> = []
       let total = 0
+      // One readable line per record: no technical ids, amounts formatted, values in the user's language.
+      const st = (v: unknown) => (v ? t("acc.v." + v) : "")
+      const fmt: Record<string, (r: Row) => string> = {
+        residences: (r) => join(r.residence, r.city, r.role === "manager" ? t("title." + (r.title ?? "treasurer")) : t("role." + r.role)),
+        rental_properties: (r) => join(r.name, r.city, date(day(r.created_at))),
+        rental_leases: (r) => join(r.tenant_name, money(Number(r.rent_cents), r.currency), r.tenant_phone, date(day(r.start_date))),
+        rental_payments: (r) => join(r.period, (Number(r.amount_cents) / 100).toFixed(2), date(day(r.paid_at))),
+        rental_expenses: (r) => join(date(day(r.spent_at)), money(Number(r.amount_cents), r.currency), r.note),
+        rental_receipts: (r) => join(r.number, date(day(r.created_at))),
+        letters: (r) => join(r.number, date(day(r.created_at))),
+        procedures: (r) => join(r.title, st(r.status), r.due_date ? date(day(r.due_date)) : ""),
+        documents_expiry: (r) => join(r.label, date(day(r.expires_on))),
+        files: (r) => join(r.name, Math.max(1, Math.round(Number(r.size) / 1024)) + " Ko", date(day(r.created_at))),
+        places: (r) => join(r.name, r.city, st(r.status)),
+        tickets: (r) => join(r.subject, st(r.status), date(day(r.created_at))),
+        notifications: (r) => { const n = localizeNotification(String(r.title), (r.body as string | null) ?? null); return join(n.title, n.body, date(day(r.created_at))) },
+        payments: (r) => join(r.service_id, r.amount !== undefined ? Number(r.amount).toFixed(2) + " Pi" : "", r.status, date(day(r.created_at))),
+        plans: (r) => join(r.plan, date(day(r.ends_at))),
+      }
       for (const [k, list] of Object.entries<Row[]>(data.sections)) {
         total += list.length
-        for (const r of list) if (rows.length < PDF_ROWS_MAX) rows.push({ cat: t("acc.s." + k), detail: line(r) })
+        for (const r of list) if (rows.length < PDF_ROWS_MAX) rows.push({ cat: t("acc.s." + k), detail: (fmt[k] ?? ((x: Row) => join(...Object.values(x))))(r) })
       }
       const bytes = await buildTablePdf(
         {

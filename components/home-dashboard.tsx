@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { CheckCircle2, ChevronRight, Circle, Share2, ShieldCheck, Sparkles } from "lucide-react"
+import { BarChart3, Building2, CheckCircle2, ChevronRight, Circle, DoorOpen, FileText, Home, Receipt, Share2, ShieldCheck, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { TodoCard } from "@/components/reminders/todo-list"
@@ -266,6 +266,65 @@ function Trust() {
   )
 }
 
+type Stats = { residences: number; units: number; invoices: number; rentals: number; documents: number }
+const STATS_KEY = "eservices_stats_v1"
+const STAT_ROWS: Array<[keyof Stats, typeof Building2]> = [
+  ["residences", Building2],
+  ["units", DoorOpen],
+  ["invoices", FileText],
+  ["rentals", Home],
+  ["documents", Receipt],
+]
+
+function Numbers() {
+  const { t } = useI18n()
+  const [st, setSt] = useState<Stats | null>(null)
+  useEffect(() => {
+    let stop = false
+    // Show the last known numbers at once (no jump), then refresh quietly.
+    try {
+      const c = sessionStorage.getItem(STATS_KEY)
+      if (c) setSt(JSON.parse(c))
+    } catch {}
+    fetch("/api/stats")
+      .then((r) => r.json())
+      .then((d) => {
+        if (stop || !d) return
+        if (d.visible && d.stats) {
+          setSt(d.stats)
+          try { sessionStorage.setItem(STATS_KEY, JSON.stringify(d.stats)) } catch {}
+        } else {
+          setSt(null)
+          try { sessionStorage.removeItem(STATS_KEY) } catch {}
+        }
+      })
+      .catch(() => {})
+    return () => { stop = true }
+  }, [])
+  if (!st) return null
+  const rows = STAT_ROWS.filter(([k]) => st[k] > 0)
+  return (
+    <Card className="border-[#d7ddf0] bg-[#fffdf8] dark:border-slate-700 dark:bg-slate-900">
+      <CardContent className="p-4">
+        <div className="mb-1 flex items-center gap-2">
+          <BarChart3 className="h-5 w-5 text-[#c8962c]" aria-hidden="true" />
+          <p className="font-semibold">{t("stats.title")}</p>
+        </div>
+        <ul>
+          {rows.map(([k, Icon]) => (
+            <li key={k} className="flex items-center gap-3 border-t border-[#e3e7f3] py-2 first:mt-2 dark:border-slate-700">
+              <Icon className="h-[18px] w-[18px] shrink-0 text-[#1e3a8a] dark:text-blue-300" aria-hidden="true" />
+              <span className="flex-1 text-[13px] text-muted-foreground">{t("stats." + k)}</span>
+              <span className="text-base font-bold tabular-nums text-[#1e3a8a] dark:text-blue-200">{st[k].toLocaleString()}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-[11px] text-muted-foreground">{t("stats.note")}</p>
+      </CardContent>
+    </Card>
+  )
+}
+
 export function HomeDashboard() {
   const { t } = useI18n()
   const { userData } = usePiAuth()
@@ -279,6 +338,7 @@ export function HomeDashboard() {
         <h1 className="mt-1 text-2xl font-bold">{userData ? t("home.hello", { name: userData.username }) : "Eservices"}</h1>
         <p className="mt-1.5 text-sm leading-relaxed opacity-90">{t("home.tagline")}</p>
       </div>
+      <Numbers />
       <RequireAuth>
         <TodoCard />
         <GettingStarted />

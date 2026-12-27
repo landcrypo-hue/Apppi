@@ -3075,4 +3075,11 @@ export const DICT: Record<string, [string, string, string]> = {
  "acc.v.pending": ["Pending", "En attente", "قيد الانتظار"],
  "acc.v.approved": ["Approved", "Validé", "مقبول"],
  "acc.v.rejected": ["Rejected", "Refusé", "مرفوض"],
+ "stats.title": ["Eservices in numbers", "Eservices en chiffres", "Eservices بالأرقام"],
+ "stats.residences": ["Residences managed", "Résidences gérées", "عمارات مُدارة"],
+ "stats.units": ["Units and lots", "Lots enregistrés", "وحدات مسجلة"],
+ "stats.invoices": ["Charge invoices issued", "Appels de charges émis", "نداءات أعباء صادرة"],
+ "stats.rentals": ["Rental properties followed", "Biens en location suivis", "عقارات كراء مُتابعة"],
+ "stats.documents": ["Receipts and letters created", "Quittances et lettres créées", "وصولات ورسائل منشأة"],
+ "stats.note": ["Real totals counted from the app. No names or amounts are shown.", "Totaux réels comptés dans l'application. Aucun nom ni montant n'est affiché.", "مجاميع حقيقية من التطبيق. لا تظهر أسماء ولا مبالغ."],
 }

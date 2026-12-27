@@ -8,7 +8,14 @@ import { useI18n } from "@/contexts/i18n-context"
 import { uploadFile } from "@/lib/api-client"
 
 export type Row = Record<string, any>
-export interface TabProps { rid: string; role: string; currency: string; reloadKey?: number; reloadResidence?: () => void }
+export interface TabProps { rid: string; role: string; title?: string | null; currency: string; reloadKey?: number; reloadResidence?: () => void }
+
+// What a bureau title may change (the server enforces the same rules). Owners and tenants never edit.
+export function perms(role: string, title?: string | null) {
+  const mgr = role === "manager"
+  const t = mgr ? title ?? "treasurer" : ""
+  return { mgr, write: mgr && t !== "board", money: mgr && (t === "president" || t === "treasurer"), president: mgr && t === "president", readOnly: mgr && t === "board" }
+}
 
 export const inputCls =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"

@@ -32,7 +32,7 @@ export function RentEditor({ rid, u, onSaved }: { rid: string; u: Row; onSaved: 
 }
 
 // Month view: which tenants paid their rent, one tap to record "received".
-export function RentsSection({ rid, currency, onChanged }: { rid: string; currency: string; onChanged: () => void }) {
+export function RentsSection({ rid, currency, onChanged, ro = false }: { rid: string; currency: string; onChanged: () => void; ro?: boolean }) {
   const { t, money, date } = useI18n()
   const [period, setPeriod] = useState(thisMonth())
   const d = useLoad(() => api<{ rents: Row[]; expected: number; collected: number }>(`/api/syndic/residences/${rid}/rents?period=${period}`), [rid, period])
@@ -59,10 +59,10 @@ export function RentsSection({ rid, currency, onChanged }: { rid: string; curren
               <p className="truncate text-sm font-medium"><span dir="ltr">{r.number}</span> {r.occupant_name ? `· ${r.occupant_name}` : ""}</p>
               <p className="text-xs text-muted-foreground">{money(r.rent, currency)}{r.paid_at ? ` · ${t("lot.paidOn", { d: date(r.paid_at) })}` : ""}</p>
             </div>
-            {r.paid_at ? <span className="text-xs font-semibold text-green-700">✓ {t("lot.paid")}</span> : <Button size="sm" disabled={busy} onClick={() => collect([r.id])}>{t("lot.markPaid")}</Button>}
+            {r.paid_at ? <span className="text-xs font-semibold text-green-700">✓ {t("lot.paid")}</span> : ro ? null : <Button size="sm" disabled={busy} onClick={() => collect([r.id])}>{t("lot.markPaid")}</Button>}
           </div>
         ))}
-        {unpaid.length > 1 && <Button variant="outline" className="w-full" disabled={busy} onClick={() => collect(unpaid.slice(0, 200).map((r) => r.id))}>{t("lot.markAllPaid", { n: unpaid.length })}</Button>}
+        {!ro && unpaid.length > 1 && <Button variant="outline" className="w-full" disabled={busy} onClick={() => collect(unpaid.slice(0, 200).map((r) => r.id))}>{t("lot.markAllPaid", { n: unpaid.length })}</Button>}
         <ErrorNote message={err} />
       </CardContent>
     </Card>

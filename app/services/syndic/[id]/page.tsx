@@ -11,12 +11,13 @@ import { SubscriptionCard } from "@/components/syndic/subscription"
 import { OverviewTab, UnitsTab, MembersTab } from "@/components/syndic/tabs-a"
 import { ChargesTab, InvoicesTab } from "@/components/syndic/tabs-b"
 import { ArrearsTab } from "@/components/syndic/arrears"
+import { AuditTab } from "@/components/syndic/audit"
 import { DocumentsTab, ExpensesTab, IncidentsTab, NewsTab, SettingsTab } from "@/components/syndic/tabs-c"
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/contexts/i18n-context"
 import { api } from "@/lib/api-client"
 
-const MANAGER_TABS = ["overview", "units", "members", "charges", "invoices", "arrears", "expenses", "documents", "incidents", "news", "settings"]
+const MANAGER_TABS = ["overview", "units", "members", "charges", "invoices", "arrears", "expenses", "documents", "incidents", "news", "audit", "settings"]
 const MEMBER_TABS = ["overview", "invoices", "units", "expenses", "documents", "incidents", "news"]
 
 function Residence({ rid }: { rid: string }) {
@@ -36,7 +37,8 @@ function Residence({ rid }: { rid: string }) {
   const residence = r.data.residence as Row
   const tabs = role === "manager" ? MANAGER_TABS : MEMBER_TABS
   const active = tabs.includes(tab) ? tab : "overview"
-  const props = { rid, role, currency: residence.currency as string, reloadResidence: r.reload }
+  const title = (r.data.title as string | null | undefined) ?? (role === "manager" ? "treasurer" : null)
+  const props = { rid, role, title, currency: residence.currency as string, reloadResidence: r.reload }
 
   return (
     <div className="space-y-4">
@@ -44,7 +46,7 @@ function Residence({ rid }: { rid: string }) {
         <Button variant="ghost" size="icon" onClick={() => router.push("/services/syndic")} aria-label={t("common.back")}><ArrowLeft className="h-5 w-5 rtl:rotate-180" /></Button>
         <div className="min-w-0">
           <h1 className="truncate text-xl font-bold">{residence.name}</h1>
-          <p className="truncate text-xs text-muted-foreground">{[residence.address, residence.city].filter(Boolean).join(", ")} · {t("role." + role)}</p>
+          <p className="truncate text-xs text-muted-foreground">{[residence.address, residence.city].filter(Boolean).join(", ")} · {role === "manager" ? t("title." + title) : t("role." + role)}</p>
         </div>
       </div>
       {r.data.subscription && <SubscriptionCard rid={rid} role={role} sub={r.data.subscription as Row} onChanged={r.reload} />}
@@ -68,6 +70,7 @@ function Residence({ rid }: { rid: string }) {
         {active === "documents" && <DocumentsTab {...props} />}
         {active === "incidents" && <IncidentsTab {...props} />}
         {active === "news" && <NewsTab {...props} />}
+        {active === "audit" && <AuditTab {...props} />}
         {active === "settings" && <SettingsTab {...props} />}
       </div>
     </div>

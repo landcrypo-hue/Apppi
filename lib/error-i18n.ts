@@ -1,5 +1,9 @@
 // Server errors are English; this shows them in the user's language. Unknown messages stay as they are.
 const FR_AR: Record<string, [string, string]> = {
+  "Read-only access: board members can only consult": ["Accès en lecture seule : les membres du bureau peuvent seulement consulter", "وصول للقراءة فقط: يمكن لأعضاء المكتب الاطلاع فقط"],
+  "Reserved for the president and the treasurer": ["Réservé au président et au trésorier", "مخصص للرئيس وأمين المال"],
+  "Reserved for the president": ["Réservé au président", "مخصص للرئيس"],
+  "At least one president is required": ["Il faut au moins un président", "يجب وجود رئيس واحد على الأقل"],
   "Payment reminder": ["Rappel de paiement", "تذكير بالدفع"],
   "Invalid min_days: integer 0..3650": ["Retard minimum invalide (0 à 3650 jours)", "أدنى تأخير غير صالح (0 إلى 3650 يوما)"],
   "Too many lots selected": ["Trop de lots sélectionnés", "عدد الوحدات المحددة كبير جدا"],

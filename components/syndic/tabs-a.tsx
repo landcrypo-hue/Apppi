@@ -12,7 +12,7 @@ import { api } from "@/lib/api-client"
 import { AutoTantiemes, BuildingsManager, QuickEntry } from "./lots-tools"
 import { LotsGenerator } from "./lots-generator"
 import { RentEditor } from "./rents"
-import { Empty, ErrorNote, Field, Loading, UNIT_KINDS, inputCls, num, useBusy, useLoad, type Row, type TabProps } from "./common"
+import { Empty, ErrorNote, Field, Loading, UNIT_KINDS, inputCls, perms, num, useBusy, useLoad, type Row, type TabProps } from "./common"
 
 export function OverviewTab({ rid, role, currency }: TabProps) {
   const { t, money } = useI18n()
@@ -81,10 +81,11 @@ function NextSteps({ steps, title, doneText, go }: { steps: Array<{ ok: boolean;
   )
 }
 
-export function UnitsTab({ rid, role }: TabProps) {
+export function UnitsTab({ rid, role, title }: TabProps) {
   const { t } = useI18n()
   const ask = useConfirm()
   const mgr = role === "manager"
+  const edit = perms(role, title).write
   const units = useLoad(() => api<{ units: Row[] }>(`/api/syndic/residences/${rid}/units`), [rid])
   const blds = useLoad(() => api<{ buildings: Row[] }>(`/api/syndic/residences/${rid}/buildings`), [rid])
   const members = useLoad(() => (mgr ? api<{ members: Row[] }>(`/api/syndic/residences/${rid}/members`) : Promise.resolve({ members: [] as Row[] })), [rid, mgr])
@@ -122,14 +123,14 @@ export function UnitsTab({ rid, role }: TabProps) {
   const tools: Array<[typeof panel, string]> = [["gen", "lot.tGen"], ["quick", "lot.tQuick"], ["auto", "lot.tAuto"], ["blds", "lot.tBuildings"], ["add", "syn.addUnit"]]
   return (
     <div className="space-y-4">
-      {mgr && (
+      {edit && (
         <div className="grid grid-cols-2 gap-2">
           {tools.map(([k, label]) => (
             <Button key={k} variant={panel === k ? "default" : "outline"} size="sm" className="h-auto whitespace-normal py-2" onClick={() => setPanel(panel === k ? "" : k)}>{t(label)}</Button>
           ))}
         </div>
       )}
-      {mgr && panel === "" && all.length > 0 && (
+      {edit && panel === "" && all.length > 0 && (
         <NextSteps
           steps={[
             { ok: true, label: t("lot.step.created", { n: all.length }) },
@@ -143,11 +144,11 @@ export function UnitsTab({ rid, role }: TabProps) {
           go={t("lot.step.go")}
         />
       )}
-      {mgr && panel === "gen" && <LotsGenerator rid={rid} onCancel={() => setPanel("")} onDone={() => { setPanel(""); reloadAll() }} />}
-      {mgr && panel === "quick" && <QuickEntry rid={rid} units={all} buildings={buildings} onDone={reloadAll} onClose={() => setPanel("")} />}
-      {mgr && panel === "auto" && <AutoTantiemes rid={rid} onDone={() => { setPanel(""); reloadAll() }} onClose={() => setPanel("")} />}
-      {mgr && panel === "blds" && <BuildingsManager rid={rid} buildings={buildings} onChanged={reloadAll} onClose={() => setPanel("")} />}
-      {mgr && panel === "add" && (
+      {edit && panel === "gen" && <LotsGenerator rid={rid} onCancel={() => setPanel("")} onDone={() => { setPanel(""); reloadAll() }} />}
+      {edit && panel === "quick" && <QuickEntry rid={rid} units={all} buildings={buildings} onDone={reloadAll} onClose={() => setPanel("")} />}
+      {edit && panel === "auto" && <AutoTantiemes rid={rid} onDone={() => { setPanel(""); reloadAll() }} onClose={() => setPanel("")} />}
+      {edit && panel === "blds" && <BuildingsManager rid={rid} buildings={buildings} onChanged={reloadAll} onClose={() => setPanel("")} />}
+      {edit && panel === "add" && (
         <Card>
           <CardContent className="space-y-3 p-4">
             <h3 className="font-semibold">{t("syn.addUnit")}</h3>
@@ -188,7 +189,7 @@ export function UnitsTab({ rid, role }: TabProps) {
         <div className="space-y-3 rounded-md border border-dashed p-5 text-center">
           <p className="font-semibold">{t("lot.emptyTitle")}</p>
           <p className="text-sm text-muted-foreground">{t("syn.noUnits")}</p>
-          {mgr && <><p className="text-xs text-muted-foreground">{t("lot.emptyHint")}</p><Button className="w-full" onClick={() => setPanel("gen")}>{t("lot.tGen")}</Button></>}
+          {edit && <><p className="text-xs text-muted-foreground">{t("lot.emptyHint")}</p><Button className="w-full" onClick={() => setPanel("gen")}>{t("lot.tGen")}</Button></>}
         </div>
       ) : (
         <>
@@ -221,9 +222,9 @@ export function UnitsTab({ rid, role }: TabProps) {
                           <p className="font-semibold">{t("syn.unit")} {u.number} <span className="text-xs font-normal text-muted-foreground">· {t("kind." + u.kind)} · {t("syn.floorN", { n: u.floor })}</span></p>
                           <p className="text-xs text-muted-foreground">{u.surface_m2 ? `${u.surface_m2} m² · ` : ""}{u.common ? t("lot.commonBadge") : `${u.tantiemes} ${t("syn.tantiemesShort")}`}</p>
                         </div>
-                        {mgr && <Button variant="ghost" size="icon" onClick={() => del(u.id)} aria-label={t("common.delete")}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
+                        {edit && <Button variant="ghost" size="icon" onClick={() => del(u.id)} aria-label={t("common.delete")}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
                       </div>
-                      {u.common ? (mgr ? <RentEditor rid={rid} u={u} onSaved={units.reload} /> : null) : mgr ? (
+                      {u.common ? (edit ? <RentEditor rid={rid} u={u} onSaved={units.reload} /> : null) : edit ? (
                         <select className={inputCls} value={u.owner_member_id ?? ""} onChange={(e) => setOwner(u.id, e.target.value)}>
                           <option value="">{t("syn.noOwner")}</option>
                           {owners.map((m) => <option key={m.id} value={m.id}>{m.full_name}</option>)}
@@ -246,25 +247,29 @@ export function UnitsTab({ rid, role }: TabProps) {
   )
 }
 
-export function MembersTab({ rid, role }: TabProps) {
+export function MembersTab({ rid, role, title }: TabProps) {
   const { t } = useI18n()
   const ask = useConfirm()
-  const mgr = role === "manager"
+  const pm = perms(role, title)
+  const mgr = pm.mgr
+  const edit = pm.write
   const members = useLoad(() => api<{ members: Row[] }>(`/api/syndic/residences/${rid}/members`), [rid])
   const { busy, err, run } = useBusy()
-  const [f, setF] = useState({ full_name: "", pi_username: "", phone: "", email: "", role: "owner" })
+  const [f, setF] = useState({ full_name: "", pi_username: "", phone: "", email: "", role: "owner", title: "board" })
   const [portal, setPortal] = useState<string | null>(null)
 
   const add = () =>
     run(
-      () => api(`/api/syndic/residences/${rid}/members`, { method: "POST", body: { ...f, pi_username: f.pi_username || undefined, phone: f.phone || undefined, email: f.email || undefined } }),
-      () => { setF({ full_name: "", pi_username: "", phone: "", email: "", role: "owner" }); members.reload() },
+      () => api(`/api/syndic/residences/${rid}/members`, { method: "POST", body: { ...f, title: f.role === "manager" ? f.title : undefined, pi_username: f.pi_username || undefined, phone: f.phone || undefined, email: f.email || undefined } }),
+      () => { setF({ full_name: "", pi_username: "", phone: "", email: "", role: "owner", title: "board" }); members.reload() },
     )
+  const setTitle = (id: string, v: string) => run(() => api(`/api/syndic/residences/${rid}/members/${id}`, { method: "PATCH", body: { role: "manager", title: v } }), members.reload)
   const del = (id: string) => ask({ message: t("common.confirmDelete"), danger: true }).then((ok) => ok && run(() => api(`/api/syndic/residences/${rid}/members/${id}`, { method: "DELETE" }), members.reload))
 
   return (
     <div className="space-y-4">
-      {mgr && (
+      {mgr && <p className="rounded-md bg-muted/60 p-3 text-xs text-muted-foreground">{t("bur.explain")}</p>}
+      {edit && (
         <Card>
           <CardContent className="space-y-3 p-4">
             <h3 className="font-semibold">{t("syn.addMember")}</h3>
@@ -273,9 +278,15 @@ export function MembersTab({ rid, role }: TabProps) {
             <div className="grid grid-cols-2 gap-3">
               <Field label={t("syn.phone")}><input className={inputCls} inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
               <Field label={t("syn.role")}>
-                <select className={inputCls} value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{["owner", "tenant", "manager"].map((r) => <option key={r} value={r}>{t("role." + r)}</option>)}</select>
+                <select className={inputCls} value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{(pm.president ? ["owner", "tenant", "manager"] : ["owner", "tenant"]).map((r) => <option key={r} value={r}>{t("role." + r)}</option>)}</select>
               </Field>
             </div>
+            {f.role === "manager" && (
+              <Field label={t("bur.titleLabel")} hint={t("bur.titleHint")}>
+                <select className={inputCls} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })}>{["president", "treasurer", "secretary", "board"].map((x) => <option key={x} value={x}>{t("title." + x)}</option>)}</select>
+              </Field>
+            )}
+            {f.role === "manager" && <p className="text-xs text-muted-foreground">{t("bur.afterAdd")}</p>}
             <Field label={t("syn.email")}><input className={inputCls} type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
             <ErrorNote message={err} />
             <Button className="w-full" disabled={busy || !f.full_name.trim()} onClick={add}>{t("common.add")}</Button>
@@ -288,11 +299,11 @@ export function MembersTab({ rid, role }: TabProps) {
           <Card>
             <CardContent className="flex items-start justify-between gap-2 p-3">
               <div className="min-w-0">
-                <p className="font-semibold">{m.full_name} <Badge variant="secondary" className="ms-1">{t("role." + m.role)}</Badge></p>
+                <p className="font-semibold">{m.full_name} <Badge variant="secondary" className="ms-1">{m.role === "manager" ? t("title." + (m.title ?? "treasurer")) : t("role." + m.role)}</Badge></p>
                 {mgr && <p className="text-xs text-muted-foreground">{[m.pi_username ? "@" + m.pi_username : null, m.phone, m.email].filter(Boolean).join(" · ")}</p>}
                 {mgr && m.pi_username && <p className="text-xs">{m.linked ? "✓ " + t("syn.linked") : t("syn.waitingLogin")}</p>}
               </div>
-              {mgr && (
+              {edit && (m.role !== "manager" || pm.president) && (
                 <div className="flex shrink-0">
                   <Button variant="ghost" size="icon" onClick={() => setPortal(portal === m.id ? null : m.id)} aria-label={t("portal.titleMember")}><Link2 className="h-4 w-4 text-primary" /></Button>
                   <Button variant="ghost" size="icon" onClick={() => del(m.id)} aria-label={t("common.delete")}><Trash2 className="h-4 w-4 text-destructive" /></Button>
@@ -300,7 +311,10 @@ export function MembersTab({ rid, role }: TabProps) {
               )}
             </CardContent>
           </Card>
-          {mgr && portal === m.id && <PortalCard base={`/api/syndic/residences/${rid}/members/${m.id}/portal`} name={m.full_name} phone={m.phone} kind="member" />}
+          {pm.president && m.role === "manager" && (
+            <select className={inputCls + " h-9"} value={m.title ?? "treasurer"} onChange={(e) => setTitle(m.id, e.target.value)} aria-label={t("bur.titleLabel")}>{["president", "treasurer", "secretary", "board"].map((x) => <option key={x} value={x}>{t("title." + x)}</option>)}</select>
+          )}
+          {edit && portal === m.id && <PortalCard base={`/api/syndic/residences/${rid}/members/${m.id}/portal`} name={m.full_name} phone={m.phone} kind="member" />}
           </div>
         ))
       )}

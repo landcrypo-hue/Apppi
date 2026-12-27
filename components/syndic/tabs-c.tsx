@@ -11,7 +11,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { api } from "@/lib/api-client"
 import { StoredFileButton } from "@/components/stored-file"
 import { RentsSection } from "./rents"
-import { DOC_KINDS, EXPENSE_CATS, Empty, ErrorNote, Field, FilePicker, Loading, StatusBadge, inputCls, useBusy, useLoad, type Row, type TabProps } from "./common"
+import { DOC_KINDS, EXPENSE_CATS, Empty, ErrorNote, Field, FilePicker, Loading, StatusBadge, inputCls, perms, useBusy, useLoad, type Row, type TabProps } from "./common"
 
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -20,7 +20,7 @@ function FileLink({ id, name }: { id: string; name: string }) {
 }
 
 
-function OtherIncomes({ rid, currency, reloadKey }: { rid: string; currency: string; reloadKey?: number }) {
+function OtherIncomes({ rid, currency, reloadKey, ro = false }: { rid: string; currency: string; reloadKey?: number; ro?: boolean }) {
   const { t, money, date } = useI18n()
   const ask = useConfirm()
   const inc = useLoad(() => api<{ incomes: Row[] }>(`/api/syndic/residences/${rid}/incomes`), [rid, reloadKey])
@@ -44,6 +44,8 @@ function OtherIncomes({ rid, currency, reloadKey }: { rid: string; currency: str
         </button>
         {open && (
           <>
+            {!ro && (
+              <>
             <p className="text-xs text-muted-foreground">{t("inc.hint")}</p>
             <div className="grid grid-cols-2 gap-3">
               <Field label={t("syn.description")}><input className={inputCls} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} placeholder={t("inc.example")} /></Field>
@@ -52,10 +54,12 @@ function OtherIncomes({ rid, currency, reloadKey }: { rid: string; currency: str
             <Field label={t("common.date")}><input className={inputCls} type="date" value={f.received_at} onChange={(e) => setF({ ...f, received_at: e.target.value })} /></Field>
             <ErrorNote message={err} />
             <Button className="w-full" disabled={busy || !f.label.trim() || !f.amount} onClick={add}>{t("common.add")}</Button>
+              </>
+            )}
             {list.map((e) => (
               <div key={e.id} className="flex items-center justify-between gap-2 border-t pt-2">
                 <div className="min-w-0"><p className="truncate text-sm font-medium">{e.label}</p><p className="text-xs text-muted-foreground">{date(e.received_at)}</p></div>
-                <div className="flex items-center gap-1"><span className="font-semibold text-green-700">+{money(e.amount, currency)}</span><Button variant="ghost" size="icon" onClick={() => del(e.id)} aria-label={t("common.delete")}><Trash2 className="h-4 w-4 text-destructive" /></Button></div>
+                <div className="flex items-center gap-1"><span className="font-semibold text-green-700">+{money(e.amount, currency)}</span>{!ro && <Button variant="ghost" size="icon" onClick={() => del(e.id)} aria-label={t("common.delete")}><Trash2 className="h-4 w-4 text-destructive" /></Button>}</div>
               </div>
             ))}
           </>
@@ -65,10 +69,11 @@ function OtherIncomes({ rid, currency, reloadKey }: { rid: string; currency: str
   )
 }
 
-export function ExpensesTab({ rid, role, currency }: TabProps) {
+export function ExpensesTab({ rid, role, title, currency }: TabProps) {
   const { t, money, date } = useI18n()
   const ask = useConfirm()
   const mgr = role === "manager"
+  const pay = perms(role, title).money
   const ex = useLoad(() => api<{ expenses: Row[] }>(`/api/syndic/residences/${rid}/expenses`), [rid])
   const { busy, err, run } = useBusy()
   const [f, setF] = useState({ category: "water", label: "", amount: "", spent_at: today(), supplier: "" })
@@ -84,9 +89,9 @@ export function ExpensesTab({ rid, role, currency }: TabProps) {
   const del = (id: string) => ask({ message: t("common.confirmDelete"), danger: true }).then((ok) => ok && run(() => api(`/api/syndic/residences/${rid}/expenses/${id}`, { method: "DELETE" }), ex.reload))
   return (
     <div className="space-y-4">
-      {mgr && <RentsSection rid={rid} currency={currency} onChanged={() => setIncKey((k) => k + 1)} />}
-      {mgr && <OtherIncomes rid={rid} currency={currency} reloadKey={incKey} />}
-      {mgr && (
+      {mgr && <RentsSection rid={rid} currency={currency} ro={!pay} onChanged={() => setIncKey((k) => k + 1)} />}
+      {mgr && <OtherIncomes rid={rid} currency={currency} reloadKey={incKey} ro={!pay} />}
+      {pay && (
         <Card>
           <CardContent className="space-y-3 p-4">
             <h3 className="font-semibold">{t("syn.addExpense")}</h3>
@@ -116,22 +121,22 @@ export function ExpensesTab({ rid, role, currency }: TabProps) {
                 </div>
                 <div className="flex items-center gap-1">
                   <span className="font-semibold">{money(e.amount, currency)}</span>
-                  {mgr && <Button variant="ghost" size="icon" onClick={() => del(e.id)} aria-label={t("common.delete")}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
+                  {pay && <Button variant="ghost" size="icon" onClick={() => del(e.id)} aria-label={t("common.delete")}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
                 </div>
               </CardContent>
             </Card>
           ))}
         </>
       )}
-      {!mgr && <ErrorNote message={err} />}
+      {!pay && <ErrorNote message={err} />}
     </div>
   )
 }
 
-export function DocumentsTab({ rid, role }: TabProps) {
+export function DocumentsTab({ rid, role, title: bt }: TabProps) {
   const { t, date } = useI18n()
   const ask = useConfirm()
-  const mgr = role === "manager"
+  const mgr = perms(role, bt).write
   const docs = useLoad(() => api<{ documents: Row[] }>(`/api/syndic/residences/${rid}/documents`), [rid])
   const { busy, err, run } = useBusy()
   const [kind, setKind] = useState("regulation")
@@ -180,9 +185,9 @@ export function DocumentsTab({ rid, role }: TabProps) {
   )
 }
 
-export function IncidentsTab({ rid, role }: TabProps) {
+export function IncidentsTab({ rid, role, title: bt }: TabProps) {
   const { t, date } = useI18n()
-  const mgr = role === "manager"
+  const mgr = perms(role, bt).write
   const list = useLoad(() => api<{ incidents: Row[] }>(`/api/syndic/residences/${rid}/incidents`), [rid])
   const units = useLoad(() => api<{ units: Row[] }>(`/api/syndic/residences/${rid}/units`), [rid])
   const { busy, err, run } = useBusy()
@@ -246,10 +251,10 @@ export function IncidentsTab({ rid, role }: TabProps) {
   )
 }
 
-export function NewsTab({ rid, role }: TabProps) {
+export function NewsTab({ rid, role, title: bt }: TabProps) {
   const { t, date } = useI18n()
   const ask = useConfirm()
-  const mgr = role === "manager"
+  const mgr = perms(role, bt).write
   const news = useLoad(() => api<{ announcements: Row[] }>(`/api/syndic/residences/${rid}/announcements`), [rid])
   const meet = useLoad(() => api<{ meetings: Row[] }>(`/api/syndic/residences/${rid}/meetings`), [rid])
   const a = useBusy()
@@ -312,7 +317,8 @@ export function NewsTab({ rid, role }: TabProps) {
   )
 }
 
-export function SettingsTab({ rid, reloadResidence }: TabProps) {
+export function SettingsTab({ rid, role, title, reloadResidence }: TabProps) {
+  const pm = perms(role, title)
   const { t } = useI18n()
   const router = useRouter()
   const r = useLoad(() => api<{ residence: Row }>(`/api/syndic/residences/${rid}`), [rid])
@@ -336,14 +342,14 @@ export function SettingsTab({ rid, reloadResidence }: TabProps) {
         <Field label={t("syn.currency")} hint={t("syn.currencyHint")}><select className={inputCls} value={cur.currency} onChange={(e) => setF({ ...cur, currency: e.target.value })}>{["MAD", "EUR", "USD"].map((c) => <option key={c}>{c}</option>)}</select></Field>
         <Field label={t("syn.notes")}><textarea className={inputCls} rows={3} value={cur.notes ?? ""} onChange={(e) => setF({ ...cur, notes: e.target.value })} /></Field>
         <ErrorNote message={err} />
-        <Button className="w-full" disabled={busy} onClick={save}>{t("common.save")}</Button>
+        {pm.write && <Button className="w-full" disabled={busy} onClick={save}>{t("common.save")}</Button>}
       </CardContent></Card>
-      <Card className="border-destructive/50"><CardContent className="space-y-3 p-4">
+      {pm.president ? (<Card className="border-destructive/50"><CardContent className="space-y-3 p-4">
         <h3 className="font-semibold text-destructive">{t("syn.dangerZone")}</h3>
         <p className="text-sm text-muted-foreground">{t("syn.deleteHint", { name: cur.name })}</p>
         <input className={inputCls} value={confirmName} onChange={(e) => setConfirmName(e.target.value)} placeholder={cur.name} />
         <Button variant="destructive" className="w-full" disabled={busy || confirmName !== cur.name} onClick={remove}>{t("syn.deleteResidence")}</Button>
-      </CardContent></Card>
+      </CardContent></Card>) : (<p className="rounded-md bg-muted p-3 text-xs">{t("bur.deleteOnlyPresident")}</p>)}
     </div>
   )
 }

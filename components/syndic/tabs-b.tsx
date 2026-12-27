@@ -8,12 +8,13 @@ import { Card, CardContent } from "@/components/ui/card"
 import { useI18n } from "@/contexts/i18n-context"
 import { useConfirm } from "@/components/confirm-dialog"
 import { api } from "@/lib/api-client"
-import { BASES, EXPENSE_CATS, Empty, ErrorNote, Field, Loading, METHODS, StatusBadge, inputCls, useBusy, useLoad, type Row, type TabProps } from "./common"
+import { BASES, EXPENSE_CATS, Empty, ErrorNote, Field, Loading, METHODS, StatusBadge, inputCls, perms, useBusy, useLoad, type Row, type TabProps } from "./common"
 
 const inDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10)
 const toNum = (s: string) => Number(String(s).replace(",", ".")) || 0
 
-export function ChargesTab({ rid, currency }: TabProps) {
+export function ChargesTab({ rid, role, title: bt, currency }: TabProps) {
+  const pay = perms(role, bt).money
   const { t, money, date } = useI18n()
   const ask = useConfirm()
   const calls = useLoad(() => api<{ calls: Row[] }>(`/api/syndic/residences/${rid}/calls`), [rid])
@@ -52,7 +53,7 @@ export function ChargesTab({ rid, currency }: TabProps) {
 
   return (
     <div className="space-y-4">
-      {!show ? (
+      {!pay ? <p className="rounded-md bg-muted p-2 text-xs">{t("bur.noMoney")}</p> : !show ? (
         <Button className="w-full gap-2" onClick={() => setShow(true)}><Plus className="h-4 w-4" /> {t("syn.newCall")}</Button>
       ) : (
         <Card>
@@ -115,8 +116,8 @@ export function ChargesTab({ rid, currency }: TabProps) {
                   <p className="text-xs text-muted-foreground">{[c.period_label, t("syn.dueOn", { d: date(c.due_date) })].filter(Boolean).join(" · ")}</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  <Button variant="ghost" size="sm" className="gap-1" disabled={busy} onClick={() => duplicate(c.id)}><CopyPlus className="h-4 w-4" />{t("syn.duplicate")}</Button>
-                  {c.status === "cancelled" ? <Badge variant="secondary">{t("st.cancelled")}</Badge> : <Button variant="ghost" size="sm" onClick={() => cancel(c.id)}>{t("common.cancel")}</Button>}
+                  {pay && <Button variant="ghost" size="sm" className="gap-1" disabled={busy} onClick={() => duplicate(c.id)}><CopyPlus className="h-4 w-4" />{t("syn.duplicate")}</Button>}
+                  {c.status === "cancelled" ? <Badge variant="secondary">{t("st.cancelled")}</Badge> : pay ? <Button variant="ghost" size="sm" onClick={() => cancel(c.id)}>{t("common.cancel")}</Button> : null}
                 </div>
               </div>
               <p className="text-sm">{money(c.total, currency)} · {t("syn.collected")}: {money(c.collected, currency)} · {t("syn.invoicesN", { n: c.invoice_count })}</p>
@@ -191,9 +192,10 @@ function InvoiceDetail({ rid, id, mgr, currency, onChanged }: { rid: string; id:
   )
 }
 
-export function InvoicesTab({ rid, role, currency }: TabProps) {
+export function InvoicesTab({ rid, role, title, currency }: TabProps) {
   const { t, money, date } = useI18n()
   const mgr = role === "manager"
+  const pay = perms(role, title).money
   const [status, setStatus] = useState("active")
   const [building, setBuilding] = useState("")
   const [q, setQ] = useState("")
@@ -247,7 +249,7 @@ export function InvoicesTab({ rid, role, currency }: TabProps) {
                     <StatusBadge status={i.status} />
                   </div>
                 </button>
-                {open === i.id && <div className="mt-3"><InvoiceDetail rid={rid} id={i.id} mgr={mgr} currency={currency} onChanged={inv.reload} /></div>}
+                {open === i.id && <div className="mt-3"><InvoiceDetail rid={rid} id={i.id} mgr={pay} currency={currency} onChanged={inv.reload} /></div>}
               </CardContent>
             </Card>
           ))}

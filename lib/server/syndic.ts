@@ -16,6 +16,10 @@ import {
 
 type Row = Record<string, unknown>
 interface Ctx {
+  /** Bureau title of the signed-in manager (null for owners and tenants). */
+  title?: Title | null
+  /** Display name of the signed-in member in this residence (for the audit journal). */
+  actor?: string
   db: D1DatabaseLike
   user: PiUserInfo
   body: Record<string, unknown>
@@ -25,6 +29,9 @@ interface Ctx {
 type Handler = (c: Ctx) => Promise<Record<string, unknown>>
 
 const ROLES = ["manager", "owner", "tenant"] as const
+// Bureau titles. All of them have role "manager"; the title decides what they may change.
+export const TITLES = ["president", "treasurer", "secretary", "board"] as const
+export type Title = (typeof TITLES)[number]
 const UNIT_KINDS = ["apartment", "shop", "parking", "cellar", "other"] as const
 const BASES = ["tantiemes", "equal", "surface"] as const
 const METHODS = ["cash", "bank", "pi", "other"] as const
@@ -43,14 +50,16 @@ const LIMITS = { residencesPerUser: 10, units: 1000, members: 1000, lines: 12 }
 
 const ME = (a: number, b: number) => `(m.uid = ?${a} OR (m.uid IS NULL AND m.pi_username IS NOT NULL AND lower(m.pi_username) = lower(?${b})))`
 
-async function membership(c: Ctx, rid: string): Promise<{ id: string; role: (typeof ROLES)[number] } | null> {
+async function membership(c: Ctx, rid: string): Promise<{ id: string; role: (typeof ROLES)[number]; title: Title | null; name: string } | null> {
   const row = await c.db
-    .prepare(`SELECT m.id, m.role, m.uid FROM syndic_members m WHERE m.residence_id = ?1 AND ${ME(2, 3)} LIMIT 1`)
+    .prepare(`SELECT m.id, m.role, m.uid, m.title, m.full_name FROM syndic_members m WHERE m.residence_id = ?1 AND ${ME(2, 3)} LIMIT 1`)
     .bind(rid, c.user.uid, c.user.username)
-    .first<{ id: string; role: (typeof ROLES)[number]; uid: string | null }>()
+    .first<{ id: string; role: (typeof ROLES)[number]; uid: string | null; title: string | null; full_name: string }>()
   if (!row) return null
   if (!row.uid) await c.db.prepare("UPDATE syndic_members SET uid = ? WHERE id = ? AND uid IS NULL").bind(c.user.uid, row.id).run()
-  return { id: row.id, role: row.role }
+  // A manager without a title (legacy row) keeps the day-to-day powers of a treasurer.
+  const title = row.role === "manager" ? ((TITLES as readonly string[]).includes(row.title ?? "") ? (row.title as Title) : "treasurer") : null
+  return { id: row.id, role: row.role, title, name: row.full_name }
 }
 
 async function need(c: Ctx, managerOnly = false) {
@@ -58,6 +67,8 @@ async function need(c: Ctx, managerOnly = false) {
   const m = await membership(c, rid)
   if (!m) throw new HttpError(404, "Residence not found")
   if (managerOnly && m.role !== "manager") throw new HttpError(403, "Manager access required")
+  c.title = m.title
+  c.actor = m.name
   return { rid, m }
 }
 
@@ -119,6 +130,62 @@ async function requireActive(c: Ctx, rid: string) {
   if (!(await subStatus(c.db, rid)).active) throw new HttpError(402, "Subscription required: renew this residence to make changes")
 }
 
+// ── bureau permissions & audit journal ─────────────────────────────────────
+// president: everything. treasurer: money + day-to-day. secretary: day-to-day, no money. board: read only.
+const MONEY_ROUTES: Array<[string, RegExp]> = [
+  ["POST", /^\/residences\/[^/]+\/calls$/], ["POST", /^\/residences\/[^/]+\/calls\/[^/]+\/cancel$/],
+  ["POST", /^\/residences\/[^/]+\/invoices\/[^/]+\/payments$/], ["DELETE", /^\/residences\/[^/]+\/payments\/[^/]+$/],
+  ["POST", /^\/residences\/[^/]+\/expenses$/], ["DELETE", /^\/residences\/[^/]+\/expenses\/[^/]+$/],
+  ["POST", /^\/residences\/[^/]+\/incomes$/], ["DELETE", /^\/residences\/[^/]+\/incomes\/[^/]+$/],
+  ["POST", /^\/residences\/[^/]+\/rents\/collect$/], ["POST", /^\/residences\/[^/]+\/subscription$/],
+]
+
+function requireTitle(c: Ctx, allowed: readonly Title[]) {
+  if (!c.title || !allowed.includes(c.title)) throw new HttpError(403, allowed.length === 1 ? "Reserved for the president" : "Reserved for the president and the treasurer")
+}
+
+export function checkBureauWrite(role: string, title: Title | null, method: string, path: string) {
+  if (role !== "manager" || method === "GET") return
+  if (title === "board") throw new HttpError(403, "Read-only access: board members can only consult")
+  if (title === "secretary" && MONEY_ROUTES.some(([m, re]) => m === method && re.test(path))) throw new HttpError(403, "Reserved for the president and the treasurer")
+  if (method === "DELETE" && /^\/residences\/[^/]+$/.test(path) && title !== "president") throw new HttpError(403, "Reserved for the president")
+}
+
+interface AuditRule { m: string; re: RegExp; action: string; pre?: (c: Ctx) => Promise<string>; detail?: (c: Ctx, r: Record<string, unknown>) => string | null }
+const one = async (c: Ctx, sql: string, ...v: unknown[]) => String(((await c.db.prepare(sql).bind(...v).first<{ v: string | null }>())?.v ?? "") || "")
+const AUDIT_RULES: AuditRule[] = [
+  { m: "POST", re: /^\/residences\/[^/]+\/calls$/, action: "call.issue", detail: (c) => String(c.body.title ?? "") },
+  { m: "POST", re: /^\/residences\/[^/]+\/calls\/[^/]+\/cancel$/, action: "call.cancel", pre: (c) => one(c, "SELECT title AS v FROM charge_calls WHERE id = ?", c.p.cid) },
+  { m: "POST", re: /^\/residences\/[^/]+\/invoices\/[^/]+\/payments$/, action: "payment.add", pre: (c) => one(c, "SELECT number AS v FROM invoices WHERE id = ?", c.p.iid), detail: (c) => String(c.body.amount ?? "") },
+  { m: "DELETE", re: /^\/residences\/[^/]+\/payments\/[^/]+$/, action: "payment.void", pre: (c) => one(c, "SELECT i.number || ' · ' || printf('%.2f', p.amount / 100.0) AS v FROM syndic_payments p JOIN invoices i ON i.id = p.invoice_id WHERE p.id = ?", c.p.pid) },
+  { m: "POST", re: /^\/residences\/[^/]+\/expenses$/, action: "expense.add", detail: (c) => `${c.body.label ?? ""} · ${c.body.amount ?? ""}` },
+  { m: "DELETE", re: /^\/residences\/[^/]+\/expenses\/[^/]+$/, action: "expense.del", pre: (c) => one(c, "SELECT label AS v FROM expenses WHERE id = ?", c.p.eid) },
+  { m: "POST", re: /^\/residences\/[^/]+\/incomes$/, action: "income.add", detail: (c) => `${c.body.label ?? ""} · ${c.body.amount ?? ""}` },
+  { m: "DELETE", re: /^\/residences\/[^/]+\/incomes\/[^/]+$/, action: "income.del", pre: (c) => one(c, "SELECT label AS v FROM syndic_incomes WHERE id = ?", c.p.iid) },
+  { m: "POST", re: /^\/residences\/[^/]+\/rents\/collect$/, action: "rent.collect", detail: (c, r) => `${r.recorded ?? ""} · ${c.body.period ?? ""}` },
+  { m: "POST", re: /^\/residences\/[^/]+\/members$/, action: "member.add", detail: (c) => `${c.body.full_name ?? ""}${c.body.role === "manager" ? " · " + (c.body.title ?? "board") : ""}` },
+  { m: "PATCH", re: /^\/residences\/[^/]+\/members\/[^/]+$/, action: "member.edit", pre: (c) => one(c, "SELECT full_name AS v FROM syndic_members WHERE id = ?", c.p.mid) },
+  { m: "DELETE", re: /^\/residences\/[^/]+\/members\/[^/]+$/, action: "member.del", pre: (c) => one(c, "SELECT full_name AS v FROM syndic_members WHERE id = ?", c.p.mid) },
+  { m: "POST", re: /^\/residences\/[^/]+\/units\/generate$/, action: "lots.generate", detail: (c, r) => (c.body.dry_run ? null : String(r.count ?? "")) },
+  { m: "POST", re: /^\/residences\/[^/]+\/units\/bulk$/, action: "lots.bulk", detail: (_c, r) => String(r.updated ?? "") },
+  { m: "POST", re: /^\/residences\/[^/]+\/units$/, action: "lot.add", detail: (c) => String(c.body.number ?? "") },
+  { m: "DELETE", re: /^\/residences\/[^/]+\/units\/[^/]+$/, action: "lot.del", pre: (c) => one(c, "SELECT number AS v FROM units WHERE id = ?", c.p.uid) },
+  { m: "POST", re: /^\/residences\/[^/]+\/arrears\/remind$/, action: "reminder.send", detail: (_c, r) => String(r.sent ?? "") },
+  { m: "POST", re: /^\/residences\/[^/]+\/subscription$/, action: "sub.renew" },
+  { m: "PATCH", re: /^\/residences\/[^/]+$/, action: "residence.edit" },
+]
+
+async function writeAudit(c: Ctx, rid: string, action: string, detail: string) {
+  try {
+    await c.db
+      .prepare("INSERT INTO syndic_audit (id, residence_id, actor_uid, actor_name, action, detail) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(crypto.randomUUID(), rid, c.user.uid, (c.actor ?? "").slice(0, 120), action, detail.slice(0, 200))
+      .run()
+  } catch (e) {
+    console.error("[audit]", e) // the journal must never block the action itself
+  }
+}
+
 // ── route table ────────────────────────────────────────────────────────────
 
 interface RouteDef { method: string; re: RegExp; keys: string[]; h: Handler; status: number }
@@ -140,7 +207,7 @@ add("GET", "/residences", async (c) => {
   }
   const rows = await c.db
     .prepare(
-      `SELECT r.id, r.name, r.address, r.city, r.floors, r.currency, r.created_at, m.role, m.id AS member_id,
+      `SELECT r.id, r.name, r.address, r.city, r.floors, r.currency, r.created_at, m.role, m.title, m.id AS member_id,
               (SELECT COUNT(*) FROM units u WHERE u.residence_id = r.id) AS unit_count
        FROM residences r JOIN syndic_members m ON m.residence_id = r.id
        WHERE ${ME(1, 2)} ORDER BY r.created_at DESC`,
@@ -163,7 +230,7 @@ add("POST", "/residences", async (c) => {
   const managerName = optStr(c.body.manager_name, "manager_name", 120) ?? c.user.username ?? "Manager"
   await c.db.batch([
     c.db.prepare("INSERT INTO residences (id, name, address, city, floors, currency, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, name, address, city, floors, cur, c.user.uid),
-    c.db.prepare("INSERT INTO syndic_members (id, residence_id, uid, pi_username, full_name, role) VALUES (?, ?, ?, ?, ?, 'manager')").bind(crypto.randomUUID(), id, c.user.uid, c.user.username || null, managerName),
+    c.db.prepare("INSERT INTO syndic_members (id, residence_id, uid, pi_username, full_name, role, title) VALUES (?, ?, ?, ?, ?, 'manager', 'president')").bind(crypto.randomUUID(), id, c.user.uid, c.user.username || null, managerName),
   ])
   return { residence: { id, name } }
 }, 201)
@@ -179,7 +246,7 @@ add("GET", "/residences/:rid", async (c) => {
     )
     .bind(rid)
     .first<Row>()
-  return { residence: r, role: m.role, member_id: m.id, counts, subscription: await subStatus(c.db, rid) }
+  return { residence: r, role: m.role, title: m.title, member_id: m.id, counts, subscription: await subStatus(c.db, rid) }
 })
 
 add("PATCH", "/residences/:rid", async (c) => {
@@ -282,6 +349,7 @@ add("DELETE", "/residences/:rid", async (c) => {
     by("DELETE FROM meetings WHERE residence_id = ?"),
     by("DELETE FROM units WHERE residence_id = ?"),
     by("DELETE FROM buildings WHERE residence_id = ?"),
+    by("DELETE FROM syndic_audit WHERE residence_id = ?"),
     by("DELETE FROM syndic_incomes WHERE residence_id = ?"),
     by("DELETE FROM syndic_members WHERE residence_id = ?"),
     by("DELETE FROM residences WHERE id = ?"),
@@ -653,7 +721,7 @@ add("DELETE", "/residences/:rid/incomes/:iid", async (c) => {
 
 add("GET", "/residences/:rid/members", async (c) => {
   const { rid, m } = await need(c)
-  const cols = m.role === "manager" ? "id, full_name, phone, email, pi_username, role, (uid IS NOT NULL) AS linked" : "id, full_name, role"
+  const cols = m.role === "manager" ? "id, full_name, phone, email, pi_username, role, title, (uid IS NOT NULL) AS linked" : "id, full_name, role, title"
   const rows = await c.db.prepare(`SELECT ${cols} FROM syndic_members WHERE residence_id = ? ORDER BY role, full_name`).bind(rid).all<Row>()
   return { members: rows.results ?? [] }
 })
@@ -664,6 +732,9 @@ add("POST", "/residences/:rid/members", async (c) => {
   if ((n?.n ?? 0) >= LIMITS.members) throw new HttpError(409, "Member limit reached")
   const fullName = reqStr(c.body.full_name, "full_name", 120)
   const role = optEnum(c.body.role, "role", ROLES, "owner")
+  // Adding someone to the bureau changes who can act on the money: president only.
+  if (role === "manager") requireTitle(c, ["president"])
+  const title = role === "manager" ? optEnum(c.body.title, "title", TITLES, "board") : null
   const uname = piUsername(c.body.pi_username)
   if (uname) {
     const dup = await c.db.prepare("SELECT 1 AS ok FROM syndic_members WHERE residence_id = ? AND lower(pi_username) = lower(?)").bind(rid, uname).first()
@@ -672,8 +743,8 @@ add("POST", "/residences/:rid/members", async (c) => {
   const known = uname ? await c.db.prepare("SELECT uid FROM users WHERE lower(username) = lower(?)").bind(uname).first<{ uid: string }>() : null
   const id = crypto.randomUUID()
   await c.db
-    .prepare("INSERT INTO syndic_members (id, residence_id, uid, pi_username, full_name, phone, email, role) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, rid, known?.uid ?? null, uname, fullName, optStr(c.body.phone, "phone", 40), optStr(c.body.email, "email", 120), role)
+    .prepare("INSERT INTO syndic_members (id, residence_id, uid, pi_username, full_name, phone, email, role, title) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, rid, known?.uid ?? null, uname, fullName, optStr(c.body.phone, "phone", 40), optStr(c.body.email, "email", 120), role, title)
     .run()
   if (known?.uid) {
     await notify(c.db, [known.uid], { kind: "syndic", title: "Added to a residence", body: await residenceName(c.db, rid), link: link(rid) })
@@ -686,32 +757,43 @@ async function managerCount(c: Ctx, rid: string): Promise<number> {
   return r?.n ?? 0
 }
 
+async function presidentCount(c: Ctx, rid: string): Promise<number> {
+  const r = await c.db.prepare("SELECT COUNT(*) AS n FROM syndic_members WHERE residence_id = ? AND role = 'manager' AND title = 'president'").bind(rid).first<{ n: number }>()
+  return r?.n ?? 0
+}
+
 add("PATCH", "/residences/:rid/members/:mid", async (c) => {
   const { rid } = await need(c, true)
   const mid = reqId(c.p.mid, "member")
-  const cur = await c.db.prepare("SELECT role FROM syndic_members WHERE id = ? AND residence_id = ?").bind(mid, rid).first<{ role: string }>()
+  const cur = await c.db.prepare("SELECT role, title FROM syndic_members WHERE id = ? AND residence_id = ?").bind(mid, rid).first<{ role: string; title: string | null }>()
   if (!cur) throw new HttpError(404, "Member not found")
+  // Changing a role/title, or editing a bureau member, is for the president only.
+  if (cur.role === "manager" || c.body.role !== undefined || c.body.title !== undefined) requireTitle(c, ["president"])
   const sets: string[] = []
   const vals: unknown[] = []
   if (c.body.full_name !== undefined) { sets.push("full_name = ?"); vals.push(reqStr(c.body.full_name, "full_name", 120)) }
   if (c.body.phone !== undefined) { sets.push("phone = ?"); vals.push(optStr(c.body.phone, "phone", 40)) }
   if (c.body.email !== undefined) { sets.push("email = ?"); vals.push(optStr(c.body.email, "email", 120)) }
-  if (c.body.role !== undefined) {
-    const role = reqEnum(c.body.role, "role", ROLES)
+  if (c.body.role !== undefined || c.body.title !== undefined) {
+    const role = c.body.role !== undefined ? reqEnum(c.body.role, "role", ROLES) : (cur.role as (typeof ROLES)[number])
+    const title = role === "manager" ? optEnum(c.body.title, "title", TITLES, (cur.title as Title | null) ?? "board") : null
+    const wasPresident = cur.role === "manager" && cur.title === "president"
     if (cur.role === "manager" && role !== "manager" && (await managerCount(c, rid)) <= 1) throw new HttpError(409, "At least one manager is required")
-    sets.push("role = ?"); vals.push(role)
+    if (wasPresident && title !== "president" && (await presidentCount(c, rid)) <= 1) throw new HttpError(409, "At least one president is required")
+    sets.push("role = ?", "title = ?"); vals.push(role, title)
   }
   if (!sets.length) throw new HttpError(400, "Nothing to update")
   await c.db.prepare(`UPDATE syndic_members SET ${sets.join(", ")} WHERE id = ? AND residence_id = ?`).bind(...vals, mid, rid).run()
   return { ok: true }
 })
-
 add("DELETE", "/residences/:rid/members/:mid", async (c) => {
   const { rid } = await need(c, true)
   const mid = reqId(c.p.mid, "member")
-  const cur = await c.db.prepare("SELECT role FROM syndic_members WHERE id = ? AND residence_id = ?").bind(mid, rid).first<{ role: string }>()
+  const cur = await c.db.prepare("SELECT role, title FROM syndic_members WHERE id = ? AND residence_id = ?").bind(mid, rid).first<{ role: string; title: string | null }>()
   if (!cur) throw new HttpError(404, "Member not found")
+  if (cur.role === "manager") requireTitle(c, ["president"])
   if (cur.role === "manager" && (await managerCount(c, rid)) <= 1) throw new HttpError(409, "At least one manager is required")
+  if (cur.role === "manager" && cur.title === "president" && (await presidentCount(c, rid)) <= 1) throw new HttpError(409, "At least one president is required")
   await c.db.batch([
     c.db.prepare("UPDATE units SET owner_member_id = NULL WHERE owner_member_id = ? AND residence_id = ?").bind(mid, rid),
     c.db.prepare("DELETE FROM portal_links WHERE kind = 'member' AND ref_id = ?").bind(mid),
@@ -1301,6 +1383,18 @@ add("GET", "/residences/:rid/report", async (c) => {
   }
 })
 
+// Who did what: visible to the whole bureau (read-only for everybody).
+add("GET", "/residences/:rid/audit", async (c) => {
+  const { rid } = await need(c, true)
+  const offset = optInt(c.q.get("offset") ? Number(c.q.get("offset")) : undefined, "offset", 0, 1_000_000, 0)
+  const rows = await c.db
+    .prepare("SELECT id, actor_name, action, detail, created_at FROM syndic_audit WHERE residence_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 101 OFFSET ?")
+    .bind(rid, offset)
+    .all<Row>()
+  const list = rows.results ?? []
+  return { entries: list.slice(0, 100), more: list.length > 100, next: offset + 100 }
+})
+
 // ── summary ────────────────────────────────────────────────────────────────
 
 add("GET", "/residences/:rid/summary", async (c) => {
@@ -1366,11 +1460,26 @@ export async function handleSyndic(request: Request): Promise<Response> {
     // Writes inside a residence need an active subscription (trial or paid). Reads, renewal and deletion stay open.
     const isWrite = method !== "GET"
     const exempt = /\/subscription$/.test(path) || (method === "DELETE" && /^\/residences\/[^/]+$/.test(path))
-    if (isWrite && p.rid && !exempt) {
+    let auditRule: AuditRule | undefined
+    let before = ""
+    if (isWrite && p.rid) {
       const m = await membership(ctx, p.rid)
-      if (m) await requireActive(ctx, p.rid)
+      if (m) {
+        ctx.title = m.title
+        ctx.actor = m.name
+        checkBureauWrite(m.role, m.title, method, path)
+        if (!exempt) await requireActive(ctx, p.rid)
+        if (m.role === "manager") {
+          auditRule = AUDIT_RULES.find((r) => r.m === method && r.re.test(path))
+          if (auditRule?.pre) before = await auditRule.pre(ctx).catch(() => "")
+        }
+      }
     }
     const data = await found.h(ctx)
+    if (auditRule && p.rid) {
+      const extra = auditRule.detail ? auditRule.detail(ctx, data) : ""
+      if (extra !== null) await writeAudit(ctx, p.rid, auditRule.action, [before, extra].filter(Boolean).join(" · "))
+    }
     return NextResponse.json({ success: true, ...data }, { status: found.status, headers: { "Cache-Control": "no-store" } })
   } catch (error) {
     return errorResponse(error)

@@ -37,7 +37,7 @@ export async function isSubscriber(db: D1DatabaseLike, uid: string): Promise<boo
   const plan = await db.prepare("SELECT 1 AS ok FROM plan_subscriptions WHERE uid = ? AND ends_at > datetime('now') LIMIT 1").bind(uid).first()
   if (plan) return true
   const syn = await db
-    .prepare("SELECT 1 AS ok FROM syndic_members m JOIN syndic_subscriptions s ON s.residence_id = m.residence_id WHERE m.uid = ? AND m.role = 'manager' AND s.active_until > datetime('now') LIMIT 1")
+    .prepare("SELECT 1 AS ok FROM syndic_members m JOIN syndic_subscriptions s ON s.residence_id = m.residence_id WHERE m.uid = ? AND m.role = 'manager' AND COALESCE(m.title, 'president') = 'president' AND s.active_until > datetime('now') LIMIT 1")
     .bind(uid)
     .first()
   return !!syn

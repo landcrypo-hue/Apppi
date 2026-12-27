@@ -5,7 +5,7 @@ import { BellRing, Download, FileSpreadsheet, FileText, Loader2, MessageCircle }
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { DocViewer } from "@/components/doc-viewer"
-import { ErrorNote, Empty, Loading, inputCls, useBusy, useLoad, type Row, type TabProps } from "@/components/syndic/common"
+import { ErrorNote, Empty, Loading, inputCls, perms, useBusy, useLoad, type Row, type TabProps } from "@/components/syndic/common"
 import { useI18n } from "@/contexts/i18n-context"
 import { api } from "@/lib/api-client"
 import { toCsv, type CsvColumn } from "@/lib/csv"
@@ -18,7 +18,8 @@ const isPiBrowser = () => typeof window !== "undefined" && (typeof (window as an
 const PDF_ROWS_MAX = 400
 type Kind = "arrears" | "lots" | "invoices" | "payments" | "expenses" | "incomes"
 
-export function ArrearsTab({ rid, currency }: TabProps) {
+export function ArrearsTab({ rid, role, title, currency }: TabProps) {
+  const canRemind = perms(role, title).write
   const { t, money, lang, dir, date } = useI18n()
   const [building, setBuilding] = useState("")
   const [minDays, setMinDays] = useState(0)
@@ -193,7 +194,7 @@ export function ArrearsTab({ rid, currency }: TabProps) {
             </div>
           ) : null}
 
-          {arrears.length > 0 && !isUp && (
+          {canRemind && arrears.length > 0 && !isUp && (
             <div className="space-y-2">
               <Button className="h-auto w-full gap-2 whitespace-normal py-2" disabled={busy} onClick={remind}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <BellRing className="h-4 w-4" />}{t("arr.remindAll")}

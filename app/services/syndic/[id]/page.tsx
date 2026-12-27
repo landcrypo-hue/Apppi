@@ -10,12 +10,13 @@ import { ErrorNote, Loading, useLoad, type Row } from "@/components/syndic/commo
 import { SubscriptionCard } from "@/components/syndic/subscription"
 import { OverviewTab, UnitsTab, MembersTab } from "@/components/syndic/tabs-a"
 import { ChargesTab, InvoicesTab } from "@/components/syndic/tabs-b"
+import { ArrearsTab } from "@/components/syndic/arrears"
 import { DocumentsTab, ExpensesTab, IncidentsTab, NewsTab, SettingsTab } from "@/components/syndic/tabs-c"
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/contexts/i18n-context"
 import { api } from "@/lib/api-client"
 
-const MANAGER_TABS = ["overview", "units", "members", "charges", "invoices", "expenses", "documents", "incidents", "news", "settings"]
+const MANAGER_TABS = ["overview", "units", "members", "charges", "invoices", "arrears", "expenses", "documents", "incidents", "news", "settings"]
 const MEMBER_TABS = ["overview", "invoices", "units", "expenses", "documents", "incidents", "news"]
 
 function Residence({ rid }: { rid: string }) {
@@ -62,6 +63,7 @@ function Residence({ rid }: { rid: string }) {
         {active === "members" && <MembersTab {...props} />}
         {active === "charges" && <ChargesTab {...props} />}
         {active === "invoices" && <InvoicesTab {...props} />}
+        {active === "arrears" && <ArrearsTab {...props} />}
         {active === "expenses" && <ExpensesTab {...props} />}
         {active === "documents" && <DocumentsTab {...props} />}
         {active === "incidents" && <IncidentsTab {...props} />}

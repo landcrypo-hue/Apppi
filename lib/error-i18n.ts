@@ -1,5 +1,8 @@
 // Server errors are English; this shows them in the user's language. Unknown messages stay as they are.
 const FR_AR: Record<string, [string, string]> = {
+  "Payment reminder": ["Rappel de paiement", "تذكير بالدفع"],
+  "Invalid min_days: integer 0..3650": ["Retard minimum invalide (0 à 3650 jours)", "أدنى تأخير غير صالح (0 إلى 3650 يوما)"],
+  "Too many lots selected": ["Trop de lots sélectionnés", "عدد الوحدات المحددة كبير جدا"],
   "Rent already recorded for this period": ["Loyer déjà encaissé pour cette période, ou lot sans loyer", "تم تسجيل الكراء لهذه الفترة بالفعل أو لا كراء للوحدة"],
   "Invalid period (YYYY-MM)": ["Période invalide (AAAA-MM)", "فترة غير صالحة (YYYY-MM)"],
   "Between 1 and 200 lots are required": ["Entre 1 et 200 lots sont requis", "مطلوب بين 1 و200 وحدة"],
@@ -128,6 +131,7 @@ const FR_AR: Record<string, [string, string]> = {
 }
 
 const PATTERNS: Array<[RegExp, (m: RegExpExecArray, lang: "fr" | "ar") => string]> = [
+  [/^(\d+) overdue invoice\(s\): (.+)$/, (m, l) => (l === "fr" ? `${m[1]} facture(s) en retard : ${m[2]}` : `${m[1]} فاتورة متأخرة: ${m[2]}`)],
   [/^Between 1 and (\d+) buildings are required$/, (m, l) => (l === "fr" ? `Entre 1 et ${m[1]} immeubles sont requis` : `مطلوب بين 1 و${m[1]} عمارة`)],
   [/^At most (\d+) lots per generation$/, (m, l) => (l === "fr" ? `Maximum ${m[1]} lots par génération` : `الحد الأقصى ${m[1]} وحدة في كل عملية`)],
   [/^Lot number too long: (.+)$/, (m, l) => (l === "fr" ? `Numéro de lot trop long (20 caractères max) : ${m[1]}` : `رقم الوحدة طويل جدا (20 حرفا كحد أقصى): ${m[1]}`)],

@@ -1096,6 +1096,173 @@ add("DELETE", "/residences/:rid/meetings/:mid", async (c) => {
   return { ok: true }
 })
 
+// ── arrears, reminders, exports, monthly report (large residences) ─────────
+
+const MAX_ARREARS_ROWS = 1000
+
+interface ArrearsFilter { building: string | null; minDays: number }
+function arrearsFilter(src: { get(k: string): string | null } | Record<string, unknown>): ArrearsFilter {
+  const get = (k: string): unknown => (src instanceof URLSearchParams ? src.get(k) : (src as Record<string, unknown>)[k])
+  const b = get("building")
+  const building = b === "none" ? "none" : b ? reqId(b, "building") : null
+  const raw = get("min_days")
+  const minDays = optInt(raw === null || raw === undefined || raw === "" ? undefined : Number(raw), "min_days", 0, 3650, 0)
+  return { building, minDays }
+}
+
+// One row per lot with overdue invoices (due date before today), oldest debt first.
+async function loadArrears(c: Ctx, rid: string, f: ArrearsFilter) {
+  const where = ["i.residence_id = ?1", "i.status IN ('unpaid','partial')", "i.due_date < ?2"]
+  const vals: unknown[] = [rid, today()]
+  if (f.building === "none") where.push("u.building_id IS NULL")
+  else if (f.building) { where.push(`u.building_id = ?${vals.length + 1}`); vals.push(f.building) }
+  const rows = await c.db
+    .prepare(
+      `SELECT u.id AS unit_id, u.number, u.floor, b.name AS building_name, u.building_id,
+              mm.id AS member_id, mm.full_name AS owner_name, mm.phone, (mm.uid IS NOT NULL) AS linked,
+              SUM(i.amount - i.paid) AS due, COUNT(*) AS invoices, MIN(i.due_date) AS oldest_due,
+              CAST(julianday(?2) - julianday(MIN(i.due_date)) AS INTEGER) AS days_late
+       FROM invoices i JOIN units u ON u.id = i.unit_id LEFT JOIN buildings b ON b.id = u.building_id
+       LEFT JOIN syndic_members mm ON mm.id = COALESCE(i.member_id, u.owner_member_id)
+       WHERE ${where.join(" AND ")} GROUP BY u.id HAVING due > 0 AND days_late >= ${f.minDays}
+       ORDER BY days_late DESC, due DESC LIMIT ${MAX_ARREARS_ROWS}`,
+    )
+    .bind(...vals)
+    .all<Row>()
+  return rows.results ?? []
+}
+
+add("GET", "/residences/:rid/arrears", async (c) => {
+  const { rid } = await need(c, true)
+  const list = await loadArrears(c, rid, arrearsFilter(c.q))
+  const byB = new Map<string, { building: string; building_id: string | null; lots: number; due: number }>()
+  for (const r of list) {
+    const key = String(r.building_id ?? "none")
+    const e = byB.get(key) ?? { building: String(r.building_name ?? ""), building_id: (r.building_id as string | null) ?? null, lots: 0, due: 0 }
+    e.lots += 1
+    e.due += Number(r.due)
+    byB.set(key, e)
+  }
+  const total = list.reduce((a, r) => a + Number(r.due), 0)
+  return { arrears: list, by_building: Array.from(byB.values()).sort((a, b) => b.due - a.due), total, lots: list.length, truncated: list.length >= MAX_ARREARS_ROWS }
+})
+
+// In-app reminder to the owners (with a linked account) of the lots in arrears. At most one per owner per 7 days.
+add("POST", "/residences/:rid/arrears/remind", async (c) => {
+  const { rid } = await need(c, true)
+  const list = await loadArrears(c, rid, arrearsFilter(c.body))
+  const only = Array.isArray(c.body.unit_ids) ? new Set((c.body.unit_ids as unknown[]).map((x) => reqId(x, "unit"))) : null
+  if (only && only.size > 1000) throw new HttpError(400, "Too many lots selected")
+  const perMember = new Map<string, { due: number; invoices: number }>()
+  let noAccount = 0
+  for (const r of list) {
+    if (only && !only.has(String(r.unit_id))) continue
+    if (!r.member_id || !r.linked) { noAccount += 1; continue }
+    const e = perMember.get(String(r.member_id)) ?? { due: 0, invoices: 0 }
+    e.due += Number(r.due)
+    e.invoices += Number(r.invoices)
+    perMember.set(String(r.member_id), e)
+  }
+  if (!perMember.size) return { sent: 0, skipped_recent: 0, no_account: noAccount }
+  const ids = Array.from(perMember.keys())
+  const uidOf = new Map<string, string>()
+  for (let i = 0; i < ids.length; i += 80) {
+    const part = ids.slice(i, i + 80)
+    const q = await c.db.prepare(`SELECT id, uid FROM syndic_members WHERE residence_id = ? AND uid IS NOT NULL AND id IN (${part.map(() => "?").join(",")})`).bind(rid, ...part).all<{ id: string; uid: string }>()
+    for (const m of q.results ?? []) uidOf.set(m.id, m.uid)
+  }
+  const recent = new Set<string>()
+  const uids = Array.from(new Set(uidOf.values()))
+  for (let i = 0; i < uids.length; i += 80) {
+    const part = uids.slice(i, i + 80)
+    const q = await c.db
+      .prepare(`SELECT DISTINCT uid FROM notifications WHERE kind = 'syndic_reminder' AND link = ? AND created_at > datetime('now', '-7 days') AND uid IN (${part.map(() => "?").join(",")})`)
+      .bind(link(rid, "invoices"), ...part)
+      .all<{ uid: string }>()
+    for (const r of q.results ?? []) recent.add(r.uid)
+  }
+  const cur = (await c.db.prepare("SELECT currency FROM residences WHERE id = ?").bind(rid).first<{ currency: string | null }>())?.currency ?? "MAD"
+  const stmts: D1StatementLike[] = []
+  let skipped = 0
+  for (const [mid, v] of perMember) {
+    const uid = uidOf.get(mid)
+    if (!uid) { noAccount += 1; continue }
+    if (recent.has(uid)) { skipped += 1; continue }
+    stmts.push(...notifyStatements(c.db, [uid], { kind: "syndic_reminder", title: "Payment reminder", body: `${v.invoices} overdue invoice(s): ${(v.due / 100).toFixed(2)} ${cur}`, link: link(rid, "invoices") }))
+  }
+  for (let i = 0; i < stmts.length; i += 50) await c.db.batch(stmts.slice(i, i + 50))
+  return { sent: stmts.length, skipped_recent: skipped, no_account: noAccount }
+})
+
+const EXPORT_PAGE = 1000
+const EXPORT_KINDS = ["lots", "invoices", "payments", "expenses", "incomes"] as const
+// Plain rows for a spreadsheet (CSV built in the browser). Paged so a 1000-lot residence never hits the DB row limit.
+add("GET", "/residences/:rid/export", async (c) => {
+  const { rid } = await need(c, true)
+  const kind = reqEnum(c.q.get("kind"), "kind", EXPORT_KINDS)
+  const offset = optInt(c.q.get("offset") ? Number(c.q.get("offset")) : undefined, "offset", 0, 1_000_000, 0)
+  const sql: Record<(typeof EXPORT_KINDS)[number], string> = {
+    lots: `SELECT COALESCE(b.name, '') AS building, u.number AS lot, u.floor, u.kind, u.surface_m2 AS surface, u.tantiemes, u.common AS own_by_residence, u.rent, COALESCE(mm.full_name, '') AS owner, COALESCE(mm.phone, '') AS phone, COALESCE(u.occupant_name, '') AS occupant
+           FROM units u LEFT JOIN buildings b ON b.id = u.building_id LEFT JOIN syndic_members mm ON mm.id = u.owner_member_id WHERE u.residence_id = ? ORDER BY b.name, u.floor, u.number`,
+    invoices: `SELECT i.number AS invoice, k.title AS call, COALESCE(b.name, '') AS building, u.number AS lot, COALESCE(mm.full_name, '') AS owner, i.amount, i.paid, i.amount - i.paid AS balance, i.status, i.due_date
+           FROM invoices i JOIN units u ON u.id = i.unit_id JOIN charge_calls k ON k.id = i.call_id LEFT JOIN buildings b ON b.id = u.building_id LEFT JOIN syndic_members mm ON mm.id = COALESCE(i.member_id, u.owner_member_id)
+           WHERE i.residence_id = ? ORDER BY k.seq, b.name, u.number`,
+    payments: `SELECT p.receipt_number AS receipt, p.paid_at, i.number AS invoice, COALESCE(b.name, '') AS building, u.number AS lot, p.amount, p.method, COALESCE(p.reference, '') AS reference
+           FROM syndic_payments p JOIN invoices i ON i.id = p.invoice_id JOIN units u ON u.id = i.unit_id LEFT JOIN buildings b ON b.id = u.building_id WHERE p.residence_id = ? ORDER BY p.paid_at, p.receipt_number`,
+    expenses: `SELECT spent_at, category, label, COALESCE(supplier, '') AS supplier, amount FROM expenses WHERE residence_id = ? ORDER BY spent_at, created_at`,
+    incomes: `SELECT received_at, label, COALESCE(period, '') AS period, amount FROM syndic_incomes WHERE residence_id = ? ORDER BY received_at, created_at`,
+  }
+  const rows = await c.db.prepare(`${sql[kind]} LIMIT ${EXPORT_PAGE + 1} OFFSET ${offset}`).bind(rid).all<Row>()
+  const list = rows.results ?? []
+  const more = list.length > EXPORT_PAGE
+  return { kind, rows: more ? list.slice(0, EXPORT_PAGE) : list, next: more ? offset + EXPORT_PAGE : null }
+})
+
+// Figures of one month for the monthly PDF report, with a per-building breakdown.
+add("GET", "/residences/:rid/report", async (c) => {
+  const { rid } = await need(c, true)
+  const month = optPeriod(c.q.get("month")) ?? today().slice(0, 7)
+  const from = `${month}-01`
+  const to = `${month}-31`
+  const res = await c.db.prepare("SELECT name, currency FROM residences WHERE id = ?").bind(rid).first<{ name: string; currency: string | null }>()
+  const one = async (sql: string, ...v: unknown[]) => (await c.db.prepare(sql).bind(...v).first<{ n: number }>())?.n ?? 0
+  const invoiced = await one("SELECT COALESCE(SUM(amount),0) AS n FROM invoices WHERE residence_id = ? AND status <> 'cancelled' AND substr(created_at,1,7) = ?", rid, month)
+  const collected = await one("SELECT COALESCE(SUM(amount),0) AS n FROM syndic_payments WHERE residence_id = ? AND paid_at BETWEEN ? AND ?", rid, from, to)
+  const expenses = await one("SELECT COALESCE(SUM(amount),0) AS n FROM expenses WHERE residence_id = ? AND spent_at BETWEEN ? AND ?", rid, from, to)
+  const otherIncome = await one("SELECT COALESCE(SUM(amount),0) AS n FROM syndic_incomes WHERE residence_id = ? AND received_at BETWEEN ? AND ?", rid, from, to)
+  const cats = await c.db.prepare("SELECT category, SUM(amount) AS amount FROM expenses WHERE residence_id = ? AND spent_at BETWEEN ? AND ? GROUP BY category ORDER BY amount DESC").bind(rid, from, to).all<Row>()
+  const lots = await one("SELECT COUNT(*) AS n FROM units WHERE residence_id = ? AND common = 0", rid)
+  const endDay = to < today() ? to : today()
+  const byB = await c.db
+    .prepare(
+      `SELECT COALESCE(b.name, '') AS building, COUNT(DISTINCT u.id) AS lots,
+              COALESCE(SUM(CASE WHEN substr(i.created_at,1,7) = ?2 THEN i.amount ELSE 0 END), 0) AS invoiced,
+              COALESCE(SUM(CASE WHEN i.status IN ('unpaid','partial') AND i.due_date < ?3 THEN i.amount - i.paid ELSE 0 END), 0) AS overdue
+       FROM units u LEFT JOIN buildings b ON b.id = u.building_id LEFT JOIN invoices i ON i.unit_id = u.id AND i.status <> 'cancelled'
+       WHERE u.residence_id = ?1 AND u.common = 0 GROUP BY b.id ORDER BY b.name LIMIT 200`,
+    )
+    .bind(rid, month, endDay)
+    .all<Row>()
+  const paidByB = await c.db
+    .prepare(
+      `SELECT COALESCE(b.name, '') AS building, COALESCE(SUM(p.amount), 0) AS collected
+       FROM syndic_payments p JOIN invoices i ON i.id = p.invoice_id JOIN units u ON u.id = i.unit_id LEFT JOIN buildings b ON b.id = u.building_id
+       WHERE p.residence_id = ? AND p.paid_at BETWEEN ? AND ? GROUP BY b.id`,
+    )
+    .bind(rid, from, to)
+    .all<{ building: string; collected: number }>()
+  const paidMap = new Map((paidByB.results ?? []).map((r) => [r.building, r.collected]))
+  const buildings = (byB.results ?? []).map((r) => ({ ...r, collected: paidMap.get(String(r.building)) ?? 0 }))
+  const overdueTotal = buildings.reduce((a, r) => a + Number(r.overdue), 0)
+  const top = await loadArrears(c, rid, { building: null, minDays: 0 })
+  return {
+    residence: res?.name ?? "", currency: res?.currency ?? "MAD", month, lots,
+    invoiced, collected, expenses, other_income: otherIncome, net: collected + otherIncome - expenses,
+    overdue_total: overdueTotal, categories: cats.results ?? [], buildings,
+    top_debtors: top.slice(0, 10).map((r) => ({ number: r.number, building: r.building_name ?? "", owner: r.owner_name ?? "", due: r.due, days_late: r.days_late })),
+  }
+})
+
 // ── summary ────────────────────────────────────────────────────────────────
 
 add("GET", "/residences/:rid/summary", async (c) => {

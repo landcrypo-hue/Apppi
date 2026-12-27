@@ -32,3 +32,12 @@ export function smsUrl(phone: string | null | undefined, text: string): string {
   const p = (phone ?? "").replace(/[^0-9+]/g, "")
   return `sms:${p}?body=${encodeURIComponent(text)}`
 }
+
+// Courteous reminder from the syndic to a co-owner (sent from the manager's own WhatsApp / SMS).
+export function syndicReminderText(lang: MsgLang, v: { owner: string; lot: string; residence: string; amount: string; days: number }): string {
+  if (lang === "fr")
+    return `Bonjour ${v.owner},\n\nSauf erreur de notre part, les charges de copropriété du lot ${v.lot} (${v.residence}) restent impayées : ${v.amount}, en retard depuis ${v.days} jour(s).\n\nMerci de régulariser dès que possible, ou de me contacter si vous rencontrez une difficulté.\n\nCordialement, le syndic`
+  if (lang === "ar")
+    return `السلام عليكم ${v.owner}،\n\nإلا إذا حدث خطأ من جانبنا، فإن واجبات الملكية المشتركة للوحدة ${v.lot} (${v.residence}) لم تُؤدَّ بعد: ${v.amount}، متأخرة منذ ${v.days} يوم.\n\nيرجى التسوية في أقرب وقت، أو التواصل معي عند وجود أي صعوبة.\n\nمع خالص التحية، النقابة`
+  return `Hello ${v.owner},\n\nUnless we have made a mistake, the service charges for lot ${v.lot} (${v.residence}) are still unpaid: ${v.amount}, ${v.days} day(s) overdue.\n\nPlease settle them as soon as possible, or contact me if you have any difficulty.\n\nKind regards, the syndic`
+}

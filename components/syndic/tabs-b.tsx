@@ -92,9 +92,9 @@ export function ChargesTab({ rid, currency }: TabProps) {
             </div>
             <p className="text-sm font-semibold">{t("syn.total")}: {money(Math.round(total * 100), currency)}</p>
             <ErrorNote message={err} />
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="outline" onClick={() => setShow(false)}>{t("common.cancel")}</Button>
-              <Button disabled={busy || !title.trim() || total <= 0} onClick={issue}>{t("syn.issue")}</Button>
+            <div className="space-y-2">
+              <Button className="h-auto w-full whitespace-normal py-3 text-center leading-tight" disabled={busy || !title.trim() || total <= 0} onClick={issue}>{t("syn.issue")}</Button>
+              <Button variant="outline" className="w-full" onClick={() => setShow(false)}>{t("common.cancel")}</Button>
             </div>
           </CardContent>
         </Card>
@@ -194,7 +194,7 @@ function InvoiceDetail({ rid, id, mgr, currency, onChanged }: { rid: string; id:
 export function InvoicesTab({ rid, role, currency }: TabProps) {
   const { t, money, date } = useI18n()
   const mgr = role === "manager"
-  const [status, setStatus] = useState("")
+  const [status, setStatus] = useState("active")
   const [building, setBuilding] = useState("")
   const [q, setQ] = useState("")
   const [term, setTerm] = useState("")
@@ -214,6 +214,7 @@ export function InvoicesTab({ rid, role, currency }: TabProps) {
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-2">
         <select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value)} aria-label={t("syn.allStatuses")}>
+          <option value="active">{t("syn.statusActive")}</option>
           <option value="">{t("syn.allStatuses")}</option>
           {["unpaid", "partial", "paid", "cancelled"].map((s) => <option key={s} value={s}>{t("st." + s)}</option>)}
         </select>
@@ -231,7 +232,7 @@ export function InvoicesTab({ rid, role, currency }: TabProps) {
           <Button type="submit" variant="outline" className="shrink-0">{t("syn.search")}</Button>
         </form>
       )}
-      {inv.loading && list.length === 0 ? <Loading /> : inv.error ? <ErrorNote message={inv.error} /> : list.length === 0 ? <Empty text={term || building || status ? t("syn.noInvoiceMatch") : t("syn.noInvoices")} /> : (
+      {inv.loading && list.length === 0 ? <Loading /> : inv.error ? <ErrorNote message={inv.error} /> : list.length === 0 ? <Empty text={term || building || (status && status !== "active") ? t("syn.noInvoiceMatch") : t("syn.noInvoices")} /> : (
         <>
           {list.map((i) => (
             <Card key={i.id}>

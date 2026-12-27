@@ -874,7 +874,8 @@ add("GET", "/residences/:rid/invoices", async (c) => {
   }
   const offset = optInt(c.q.get("offset") ? Number(c.q.get("offset")) : undefined, "offset", 0, 1_000_000, 0)
   if (m.role !== "manager") { where.push("(i.member_id = ? OR u.owner_member_id = ?)"); vals.push(m.id, m.id) }
-  if (status) { where.push("i.status = ?"); vals.push(reqEnum(status, "status", ["unpaid", "partial", "paid", "cancelled"] as const)) }
+  if (status === "active") where.push("i.status <> 'cancelled'")
+  else if (status) { where.push("i.status = ?"); vals.push(reqEnum(status, "status", ["unpaid", "partial", "paid", "cancelled"] as const)) }
   if (unit) { where.push("i.unit_id = ?"); vals.push(reqId(unit, "unit")) }
   const rows = await c.db
     .prepare(

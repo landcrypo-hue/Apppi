@@ -2936,4 +2936,5 @@ export const DICT: Record<string, [string, string, string]> = {
  "err.crashTitle": ["Something went wrong", "Un problème est survenu", "حدث خطأ ما"],
  "err.crashBody": ["Your data is safe. Try again, or go back to the home page.", "Vos données sont en sécurité. Réessayez, ou retournez à l'accueil.", "بياناتك في أمان. أعد المحاولة أو عد إلى الرئيسية."],
  "err.retry": ["Try again", "Réessayer", "إعادة المحاولة"],
+ "syn.statusActive": ["Without cancelled", "Sans les annulées", "بدون الملغاة"],
 }

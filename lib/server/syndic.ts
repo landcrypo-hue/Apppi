@@ -829,6 +829,16 @@ add("POST", "/residences/:rid/calls", async (c) => {
   return { call: { id: callId, seq, total, invoices: invoiceRows.length } }
 }, 201)
 
+// Lines of an existing call, so the manager can duplicate it (calls themselves are never edited).
+add("GET", "/residences/:rid/calls/:cid", async (c) => {
+  const { rid } = await need(c, true)
+  const cid = reqId(c.p.cid, "call")
+  const call = await c.db.prepare("SELECT id, seq, title, period_label, due_date, total, status FROM charge_calls WHERE id = ? AND residence_id = ?").bind(cid, rid).first<Row>()
+  if (!call) throw new HttpError(404, "Charge call not found")
+  const lines = await c.db.prepare("SELECT category, label, amount, basis FROM charge_lines WHERE call_id = ? ORDER BY rowid").bind(cid).all<Row>()
+  return { call, lines: lines.results ?? [] }
+})
+
 add("POST", "/residences/:rid/calls/:cid/cancel", async (c) => {
   const { rid } = await need(c, true)
   const cid = reqId(c.p.cid, "call")
@@ -846,12 +856,23 @@ add("POST", "/residences/:rid/calls/:cid/cancel", async (c) => {
 
 // ── invoices & payments ────────────────────────────────────────────────────
 
+const INVOICE_PAGE = 300
 add("GET", "/residences/:rid/invoices", async (c) => {
   const { rid, m } = await need(c)
   const status = c.q.get("status")
   const unit = c.q.get("unit")
   const where: string[] = ["i.residence_id = ?"]
   const vals: unknown[] = [rid]
+  const bq = c.q.get("building")
+  if (bq === "none") where.push("u.building_id IS NULL")
+  else if (bq) { where.push("u.building_id = ?"); vals.push(reqId(bq, "building")) }
+  const search = (c.q.get("q") ?? "").trim().slice(0, 60)
+  if (search) {
+    const like = `%${search.replace(/[\\%_]/g, (ch) => "\\" + ch)}%`
+    where.push("(i.number LIKE ? ESCAPE '\\' OR u.number LIKE ? ESCAPE '\\' OR mm.full_name LIKE ? ESCAPE '\\')")
+    vals.push(like, like, like)
+  }
+  const offset = optInt(c.q.get("offset") ? Number(c.q.get("offset")) : undefined, "offset", 0, 1_000_000, 0)
   if (m.role !== "manager") { where.push("(i.member_id = ? OR u.owner_member_id = ?)"); vals.push(m.id, m.id) }
   if (status) { where.push("i.status = ?"); vals.push(reqEnum(status, "status", ["unpaid", "partial", "paid", "cancelled"] as const)) }
   if (unit) { where.push("i.unit_id = ?"); vals.push(reqId(unit, "unit")) }
@@ -859,11 +880,12 @@ add("GET", "/residences/:rid/invoices", async (c) => {
     .prepare(
       `SELECT i.id, i.number, i.amount, i.paid, i.status, i.due_date, i.call_id, i.unit_id, u.number AS unit_number, mm.full_name AS owner_name, k.title AS call_title
        FROM invoices i JOIN units u ON u.id = i.unit_id JOIN charge_calls k ON k.id = i.call_id LEFT JOIN syndic_members mm ON mm.id = u.owner_member_id
-       WHERE ${where.join(" AND ")} ORDER BY k.seq DESC, u.number LIMIT 1000`,
+       WHERE ${where.join(" AND ")} ORDER BY k.seq DESC, u.number LIMIT ${INVOICE_PAGE + 1} OFFSET ${offset}`,
     )
     .bind(...vals)
     .all<Row>()
-  return { invoices: rows.results ?? [] }
+  const list = rows.results ?? []
+  return { invoices: list.slice(0, INVOICE_PAGE), more: list.length > INVOICE_PAGE, next: offset + INVOICE_PAGE }
 })
 
 add("GET", "/residences/:rid/invoices/:iid", async (c) => {

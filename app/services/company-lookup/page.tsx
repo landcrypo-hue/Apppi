@@ -1,7 +1,6 @@
-"use client"
+import { redirect } from "next/navigation"
 
-import { ComingSoon } from "@/components/coming-soon"
-
+// Service withdrawn until an official data partner exists: send visitors to the services list.
 export default function Page() {
-  return <ComingSoon svc="company" />
+  redirect("/services")
 }

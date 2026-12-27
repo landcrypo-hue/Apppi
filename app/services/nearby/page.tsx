@@ -1,13 +1,6 @@
-"use client"
+import { redirect } from "next/navigation"
 
-import { useEffect } from "react"
-import { useRouter } from "next/navigation"
-
-// This service was withdrawn from the hub; keep the old address working.
-export default function NearbyRedirect() {
-  const router = useRouter()
-  useEffect(() => {
-    router.replace("/services")
-  }, [router])
-  return null
+// Page without a real service behind it: send visitors to the services list instead of an empty screen.
+export default function Page() {
+  redirect("/services")
 }

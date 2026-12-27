@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { Bell, Building2, ChevronRight, FileText, IdCard, LifeBuoy, ScanLine, Search, ShieldCheck, Wallet, KeyRound } from "lucide-react"
+import { Bell, Building2, ChevronRight, FileText, IdCard, LifeBuoy, ScanLine, Wallet, KeyRound } from "lucide-react"
 import { Header } from "@/components/header"
 import { BottomNav } from "@/components/bottom-nav"
 import { Badge } from "@/components/ui/badge"
@@ -17,8 +17,6 @@ const SERVICES = [
   { key: "documents", href: "/services/documents", icon: FileText, status: "live" },
   { key: "scanner", href: "/services/scanner", icon: ScanLine, status: "live" },
   { key: "identity", href: "/services/identity", icon: IdCard, status: "live" },
-  { key: "company", href: "/services/company-lookup", icon: Search, status: "soon" },
-  { key: "verification", href: "/services/verification", icon: ShieldCheck, status: "soon" },
     { key: "payments", href: "/services/payments", icon: Wallet, status: "live" },
   { key: "support", href: "/services/support", icon: LifeBuoy, status: "live" },
 ] as const

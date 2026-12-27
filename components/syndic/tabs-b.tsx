@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Copy, Plus, Trash2 } from "lucide-react"
+import { Copy, CopyPlus, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -25,6 +25,7 @@ export function ChargesTab({ rid, currency }: TabProps) {
   const [pct, setPct] = useState("")
   const [show, setShow] = useState(false)
   const [building, setBuilding] = useState("")
+  const [hideCancelled, setHideCancelled] = useState(true)
   const blds = useLoad(() => api<{ buildings: Row[] }>(`/api/syndic/residences/${rid}/buildings`), [rid])
 
   const total = lines.reduce((a, l) => a + toNum(l.amount), 0)
@@ -39,6 +40,14 @@ export function ChargesTab({ rid, currency }: TabProps) {
       () => api(`/api/syndic/residences/${rid}/calls`, { method: "POST", body: { title, period_label: period || undefined, due_date: due, building_id: building || undefined, lines: lines.map((l) => ({ ...l, label: l.label || t("cat." + l.category) })) } }),
       () => { setTitle(""); setPeriod(""); setLines([{ category: "water", label: "", amount: "", basis: "tantiemes" }]); setShow(false); calls.reload() },
     )
+  const duplicate = (id: string) =>
+    run(async () => {
+      const d = await api<{ call: Row; lines: Row[] }>(`/api/syndic/residences/${rid}/calls/${id}`)
+      setTitle(String(d.call.title)); setPeriod(String(d.call.period_label ?? "")); setDue(inDays(30)); setBuilding("")
+      setLines(d.lines.map((l) => ({ category: String(l.category), label: String(l.label), amount: (Number(l.amount) / 100).toFixed(2), basis: String(l.basis) })))
+      setShow(true)
+      window.scrollTo({ top: 0, behavior: "smooth" })
+    })
   const cancel = (id: string) => ask({ message: t("syn.confirmCancelCall"), danger: true }).then((ok) => ok && run(() => api(`/api/syndic/residences/${rid}/calls/${id}/cancel`, { method: "POST" }), calls.reload))
 
   return (
@@ -91,8 +100,13 @@ export function ChargesTab({ rid, currency }: TabProps) {
         </Card>
       )}
 
+      <p className="rounded-md bg-muted p-2 text-xs">{t("syn.callRule")}</p>
+      {(calls.data?.calls ?? []).some((c) => c.status === "cancelled") && (
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hideCancelled} onChange={(e) => setHideCancelled(e.target.checked)} />{t("syn.hideCancelled")}</label>
+      )}
+      <ErrorNote message={err} />
       {calls.loading ? <Loading /> : (calls.data?.calls ?? []).length === 0 ? <Empty text={t("syn.noCalls")} /> : (
-        (calls.data?.calls ?? []).map((c) => (
+        (calls.data?.calls ?? []).filter((c) => !(hideCancelled && c.status === "cancelled")).map((c) => (
           <Card key={c.id} className={c.status === "cancelled" ? "opacity-60" : ""}>
             <CardContent className="space-y-1 p-3">
               <div className="flex items-start justify-between gap-2">
@@ -100,7 +114,10 @@ export function ChargesTab({ rid, currency }: TabProps) {
                   <p className="font-semibold">#{c.seq} · {c.title}</p>
                   <p className="text-xs text-muted-foreground">{[c.period_label, t("syn.dueOn", { d: date(c.due_date) })].filter(Boolean).join(" · ")}</p>
                 </div>
-                {c.status === "cancelled" ? <Badge variant="secondary">{t("st.cancelled")}</Badge> : <Button variant="ghost" size="sm" onClick={() => cancel(c.id)}>{t("common.cancel")}</Button>}
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button variant="ghost" size="sm" className="gap-1" disabled={busy} onClick={() => duplicate(c.id)}><CopyPlus className="h-4 w-4" />{t("syn.duplicate")}</Button>
+                  {c.status === "cancelled" ? <Badge variant="secondary">{t("st.cancelled")}</Badge> : <Button variant="ghost" size="sm" onClick={() => cancel(c.id)}>{t("common.cancel")}</Button>}
+                </div>
               </div>
               <p className="text-sm">{money(c.total, currency)} · {t("syn.collected")}: {money(c.collected, currency)} · {t("syn.invoicesN", { n: c.invoice_count })}</p>
             </CardContent>
@@ -178,32 +195,64 @@ export function InvoicesTab({ rid, role, currency }: TabProps) {
   const { t, money, date } = useI18n()
   const mgr = role === "manager"
   const [status, setStatus] = useState("")
+  const [building, setBuilding] = useState("")
+  const [q, setQ] = useState("")
+  const [term, setTerm] = useState("")
   const [open, setOpen] = useState<string | null>(null)
-  const inv = useLoad(() => api<{ invoices: Row[] }>(`/api/syndic/residences/${rid}/invoices${status ? `?status=${status}` : ""}`), [rid, status])
+  const [extra, setExtra] = useState<Row[]>([])
+  const [more, setMore] = useState<{ next: number } | null>(null)
+  const { busy, err, run } = useBusy()
+  const blds = useLoad(() => api<{ buildings: Row[] }>(`/api/syndic/residences/${rid}/buildings`), [rid])
+  const base = `status=${status}&building=${building}&q=${encodeURIComponent(term)}`
+  const inv = useLoad(() => api<{ invoices: Row[]; more: boolean; next: number }>(`/api/syndic/residences/${rid}/invoices?${base}`).then((d) => { setExtra([]); setMore(d.more ? { next: d.next } : null); return d }), [rid, status, building, term])
+  const list = [...(inv.data?.invoices ?? []), ...extra]
+  const loadMore = () => run(async () => {
+    const d = await api<{ invoices: Row[]; more: boolean; next: number }>(`/api/syndic/residences/${rid}/invoices?${base}&offset=${more!.next}`)
+    setExtra((e) => [...e, ...d.invoices]); setMore(d.more ? { next: d.next } : null)
+  })
   return (
     <div className="space-y-3">
-      <select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value)}>
-        <option value="">{t("syn.allStatuses")}</option>
-        {["unpaid", "partial", "paid", "cancelled"].map((s) => <option key={s} value={s}>{t("st." + s)}</option>)}
-      </select>
-      {inv.loading ? <Loading /> : inv.error ? <ErrorNote message={inv.error} /> : (inv.data?.invoices ?? []).length === 0 ? <Empty text={t("syn.noInvoices")} /> : (
-        (inv.data?.invoices ?? []).map((i) => (
-          <Card key={i.id}>
-            <CardContent className="p-3">
-              <button type="button" className="flex w-full items-center justify-between gap-2 text-start" onClick={() => setOpen(open === i.id ? null : i.id)}>
-                <div className="min-w-0">
-                  <p className="font-semibold">{i.number}</p>
-                  <p className="truncate text-xs text-muted-foreground">{t("syn.unit")} {i.unit_number}{mgr && i.owner_name ? ` · ${i.owner_name}` : ""} · {i.call_title} · {t("syn.dueOn", { d: date(i.due_date) })}</p>
-                </div>
-                <div className="shrink-0 text-end">
-                  <p className="font-semibold">{money(i.amount - i.paid, currency)}</p>
-                  <StatusBadge status={i.status} />
-                </div>
-              </button>
-              {open === i.id && <div className="mt-3"><InvoiceDetail rid={rid} id={i.id} mgr={mgr} currency={currency} onChanged={inv.reload} /></div>}
-            </CardContent>
-          </Card>
-        ))
+      <div className="grid grid-cols-2 gap-2">
+        <select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value)} aria-label={t("syn.allStatuses")}>
+          <option value="">{t("syn.allStatuses")}</option>
+          {["unpaid", "partial", "paid", "cancelled"].map((s) => <option key={s} value={s}>{t("st." + s)}</option>)}
+        </select>
+        {mgr && (blds.data?.buildings.length ?? 0) > 0 && (
+          <select className={inputCls} value={building} onChange={(e) => setBuilding(e.target.value)} aria-label={t("lot.allBuildings")}>
+            <option value="">{t("lot.allBuildings")}</option>
+            <option value="none">{t("lot.noBuilding")}</option>
+            {(blds.data?.buildings ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+        )}
+      </div>
+      {mgr && (
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()) }}>
+          <input className={inputCls} value={q} onChange={(e) => { setQ(e.target.value); if (!e.target.value) setTerm("") }} placeholder={t("syn.searchInvoice")} aria-label={t("syn.searchInvoice")} />
+          <Button type="submit" variant="outline" className="shrink-0">{t("syn.search")}</Button>
+        </form>
+      )}
+      {inv.loading && list.length === 0 ? <Loading /> : inv.error ? <ErrorNote message={inv.error} /> : list.length === 0 ? <Empty text={term || building || status ? t("syn.noInvoiceMatch") : t("syn.noInvoices")} /> : (
+        <>
+          {list.map((i) => (
+            <Card key={i.id}>
+              <CardContent className="p-3">
+                <button type="button" className="flex w-full items-center justify-between gap-2 text-start" onClick={() => setOpen(open === i.id ? null : i.id)}>
+                  <div className="min-w-0">
+                    <p className="font-semibold">{i.number}</p>
+                    <p className="truncate text-xs text-muted-foreground">{t("syn.unit")} {i.unit_number}{mgr && i.owner_name ? ` · ${i.owner_name}` : ""} · {i.call_title} · {t("syn.dueOn", { d: date(i.due_date) })}</p>
+                  </div>
+                  <div className="shrink-0 text-end">
+                    <p className="font-semibold">{money(i.amount - i.paid, currency)}</p>
+                    <StatusBadge status={i.status} />
+                  </div>
+                </button>
+                {open === i.id && <div className="mt-3"><InvoiceDetail rid={rid} id={i.id} mgr={mgr} currency={currency} onChanged={inv.reload} /></div>}
+              </CardContent>
+            </Card>
+          ))}
+          <ErrorNote message={err} />
+          {more && <Button variant="outline" className="w-full" disabled={busy} onClick={loadMore}>{t("syn.loadMore")}</Button>}
+        </>
       )}
     </div>
   )

@@ -3082,4 +3082,6 @@ export const DICT: Record<string, [string, string, string]> = {
  "stats.rentals": ["Rental properties followed", "Biens en location suivis", "عقارات كراء مُتابعة"],
  "stats.documents": ["Receipts and letters created", "Quittances et lettres créées", "وصولات ورسائل منشأة"],
  "stats.note": ["Real totals counted from the app. No names or amounts are shown.", "Totaux réels comptés dans l'application. Aucun nom ni montant n'est affiché.", "مجاميع حقيقية من التطبيق. لا تظهر أسماء ولا مبالغ."],
+ "mt.warnVotes": ["Check: these votes ({v}) exceed the people present or represented ({p}). Ignore this if your rules count votes by shares (tantièmes).", "À vérifier : ces votes ({v}) dépassent les présents et représentés ({p}). Ignorez ce message si votre règlement compte les voix en tantièmes.", "تحقق: عدد الأصوات ({v}) يفوق الحاضرين والممثَّلين ({p}). تجاهل هذا التنبيه إذا كان نظامكم يحسب الأصوات بالحصص."],
+ "mt.warnTotal": ["Check: present plus represented ({p}) exceeds the total of lots ({t}).", "À vérifier : présents plus représentés ({p}) dépasse le total des lots ({t}).", "تحقق: الحاضرون والممثَّلون ({p}) يفوقون مجموع الوحدات ({t})."],
 }

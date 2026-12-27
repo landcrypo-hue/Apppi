@@ -118,6 +118,11 @@ export function MeetingCard({ rid, m, resName, edit, onChanged, onDelete }: { ri
               <Field label={t("mt.represented")}>{num("represented")}</Field>
               <Field label={t("mt.total")}>{num("total")}</Field>
             </div>
+            {(() => {
+              const pr = (Number(f.present) || 0) + (Number(f.represented) || 0)
+              const tot = Number(f.total) || 0
+              return tot > 0 && pr > tot ? <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">{t("mt.warnTotal", { p: pr, t: tot })}</p> : null
+            })()}
             <Field label={t("mt.chair")}><input className={inputCls + " h-9"} value={f.chair} maxLength={120} onChange={(e) => setF({ ...f, chair: e.target.value })} /></Field>
             <Field label={t("mt.secretary")}><input className={inputCls + " h-9"} value={f.secretary} maxLength={120} onChange={(e) => setF({ ...f, secretary: e.target.value })} /></Field>
             <h4 className="text-sm font-semibold">{t("mt.decisions")}</h4>
@@ -130,6 +135,11 @@ export function MeetingCard({ rid, m, resName, edit, onChanged, onDelete }: { ri
                     <input key={k} className={inputCls + " h-9"} inputMode="numeric" placeholder={t("mt." + k)} value={p[k]} onChange={(e) => setPt(i, { [k]: e.target.value.replace(/[^0-9]/g, "") } as Partial<Point>)} />
                   ))}
                 </div>
+                {(() => {
+                  const pr = (Number(f.present) || 0) + (Number(f.represented) || 0)
+                  const v = (Number(p.for) || 0) + (Number(p.against) || 0) + (Number(p.abstain) || 0)
+                  return pr > 0 && v > pr ? <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">{t("mt.warnVotes", { v, p: pr })}</p> : null
+                })()}
                 <Button size="sm" variant="ghost" onClick={() => setPts(pts.filter((_, j) => j !== i))}>{t("common.delete")}</Button>
               </div>
             ))}

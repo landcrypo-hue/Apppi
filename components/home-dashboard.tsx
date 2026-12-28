@@ -210,7 +210,7 @@ function GettingStarted() {
   const left = steps.filter((x) => !x.ok).length
   if (left === 0) return null
   return (
-    <Card className="border-primary/30 bg-gradient-to-br from-primary/10 to-transparent">
+    <Card className="gap-0 py-0 border-primary/30 bg-gradient-to-br from-primary/10 to-transparent">
       <CardContent className="space-y-3 p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2"><Sparkles className="h-5 w-5 text-primary" /><p className="font-semibold">{t("home.start")}</p></div>
@@ -272,7 +272,7 @@ function LegalLinks() {
 function Trust() {
   const { t } = useI18n()
   return (
-    <Card className="border-[#d7ddf0] bg-[#fffdf8] dark:border-slate-700 dark:bg-slate-900">
+    <Card className="gap-0 py-0 border-[#d7ddf0] bg-[#fffdf8] dark:border-slate-700 dark:bg-slate-900">
       <CardContent className="space-y-2 p-4">
         <div className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-[#1e3a8a] dark:text-blue-300" /><p className="font-semibold">{t("home.trust.title")}</p></div>
         <ul className="space-y-1.5 text-sm text-muted-foreground">
@@ -323,7 +323,7 @@ function Numbers() {
   if (!st) return null
   const rows = STAT_ROWS.filter(([k]) => st[k] > 0)
   return (
-    <Card className="border-[#d7ddf0] bg-[#fffdf8] dark:border-slate-700 dark:bg-slate-900">
+    <Card className="gap-0 py-0 border-[#d7ddf0] bg-[#fffdf8] dark:border-slate-700 dark:bg-slate-900">
       <CardContent className="p-4">
         <div className="mb-1 flex items-center gap-2">
           <BarChart3 className="h-5 w-5 text-[#c8962c]" aria-hidden="true" />

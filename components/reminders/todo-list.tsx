@@ -59,7 +59,7 @@ function Row({ r, text, onSnooze, onRemind, compact }: { r: Reminder; text: stri
   const tone = TONE[r.severity]
   const Icon = tone.icon
   return (
-    <Card className={tone.cls}>
+    <Card className={`gap-0 py-0 ${tone.cls}`}>
       <CardContent className="space-y-2 p-3">
         <button type="button" className="flex w-full items-start gap-3 text-start" onClick={() => router.push(r.link)}>
           <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${tone.ic}`} />
@@ -92,7 +92,7 @@ export function TodoList() {
       {error && <p className="text-sm text-destructive">{error}</p>}
       {items === null && !error && <p className="text-sm text-muted-foreground">{t("common.loading")}</p>}
       {items && items.length === 0 && (
-        <Card><CardContent className="flex items-center gap-3 p-4 text-sm text-muted-foreground"><CheckCircle2 className="h-5 w-5 text-green-600" />{t("rem.empty")}</CardContent></Card>
+        <Card className="gap-0 py-0"><CardContent className="flex items-center gap-3 p-4 text-sm text-muted-foreground"><CheckCircle2 className="h-5 w-5 text-green-600" />{t("rem.empty")}</CardContent></Card>
       )}
       {items?.map((r) => (
         <div key={r.key} className="space-y-2">

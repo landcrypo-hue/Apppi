@@ -33,7 +33,7 @@ export function RentReminderPanel({ tenant, phone, n, cents, cur, onClose }: { t
   }
   const local = !!phone && !intlDigits(phone, cur)
   return (
-    <Card className="border-primary/40">
+    <Card className="gap-0 py-0 border-primary/40">
       <CardContent className="space-y-3 p-4">
         <div className="flex items-center justify-between">
           <p className="font-semibold">{t("rem.msg.title")}</p>

@@ -103,8 +103,6 @@ function NotificationsList() {
           </Button>
         )}
       </div>
-      <TodoList key={todoKey} />
-      <ExpiriesManager onChange={() => setTodoKey((k) => k + 1)} />
       {items && items.length > 0 && (
         <div className="flex gap-2">
           <button type="button" aria-pressed={!onlyUnread} onClick={() => setOnlyUnread(false)}
@@ -121,6 +119,8 @@ function NotificationsList() {
       {items && items.length > 0 && shown.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">{t("notif.allRead")}</p>}
       {group(t("notif.today"), today)}
       {group(t("notif.earlier"), earlier)}
+      <TodoList key={todoKey} />
+      <ExpiriesManager onChange={() => setTodoKey((k) => k + 1)} />
     </div>
   )
 }

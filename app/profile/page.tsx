@@ -51,8 +51,8 @@ function ProfileBody() {
   return (
     <div className="space-y-4">
       <ReferralCard />
-      <div className="flex items-center gap-4 rounded-xl border bg-card p-4">
-        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xl font-bold text-primary">
+      <div className="flex items-center gap-3 rounded-xl border bg-card p-3">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-lg font-bold text-primary">
           {(userData?.username ?? "?").slice(0, 1).toUpperCase()}
         </div>
         <div className="min-w-0">

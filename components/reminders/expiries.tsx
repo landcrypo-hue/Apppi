@@ -35,7 +35,7 @@ export function ExpiriesManager({ onChange }: { onChange?: () => void }) {
       <p className="text-xs leading-snug text-muted-foreground">{t("exp.help")}</p>
       <ErrorNote message={err || d.error} />
       {open && (
-        <Card><CardContent className="space-y-3 p-4">
+        <Card className="gap-0 py-0"><CardContent className="space-y-3 p-4">
           <Field label={t("exp.label")}><input className={inputCls} maxLength={80} value={label} onChange={(e) => setLabel(e.target.value)} placeholder={t("exp.placeholder")} /></Field>
           <Field label={t("exp.date")}><input type="date" className={inputCls} min="2000-01-01" value={on} onChange={(e) => setOn(e.target.value)} /></Field>
           <Field label={t("exp.remind")}>
@@ -50,7 +50,7 @@ export function ExpiriesManager({ onChange }: { onChange?: () => void }) {
       {items.map((x) => {
         const past = x.expires_on < today()
         return (
-          <Card key={x.id}><CardContent className="flex items-center justify-between gap-3 p-3">
+          <Card key={x.id} className="gap-0 py-0"><CardContent className="flex items-center justify-between gap-3 p-3">
             <div className="min-w-0">
               <p className="truncate text-sm font-medium">{x.label}</p>
               <p className={`text-xs ${past ? "font-semibold text-destructive" : "text-muted-foreground"}`}>{past ? t("exp.expiredOn", { date: date(x.expires_on) }) : t("exp.expiresOn", { date: date(x.expires_on) })}</p>

@@ -1,8 +1,8 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
-import { Bell, Building2, FileText, FolderOpen, Globe, HelpCircle, Home, LockKeyhole, LogOut, Mail, Menu, ScanLine, ShieldCheck, Users, UserCircle } from "lucide-react"
+import { usePathname, useRouter } from "next/navigation"
+import { Bell, Building2, User, FileText, FolderOpen, Globe, HelpCircle, Home, LockKeyhole, LogOut, Mail, Menu, ScanLine, ShieldCheck, Users, UserCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import {
@@ -22,6 +22,7 @@ export function Header() {
   const { isAuthenticated, userData, reinitialize, logout } = usePiAuth()
   const { t, lang, setLang, dir } = useI18n()
   const router = useRouter()
+  const pathname = usePathname() ?? ""
   const [open, setOpen] = useState(false)
   const [unread, setUnread] = useState(0)
 
@@ -69,7 +70,8 @@ export function Header() {
     { href: "/terms-of-service", icon: FileText, label: t("legal.terms") },
     { href: "/services/support", icon: HelpCircle, label: t("svc.support") },
   ]
-  const rowCls = "flex w-full items-center gap-3 border-b px-4 py-3 text-start text-sm last:border-b-0 active:bg-muted"
+  const rowCls = "flex w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm active:bg-muted"
+  const isHere = (href: string) => pathname === href || pathname.startsWith(href + "/")
 
   return (
     <header className="sticky top-0 z-50 w-full border-b bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/60">
@@ -126,11 +128,19 @@ export function Header() {
                   <span className="max-w-24 truncate">@{userData.username}</span>
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuLabel>{t("menu.account")}</DropdownMenuLabel>
+              <DropdownMenuContent align="end" className="w-60">
+                <DropdownMenuLabel className="font-normal">
+                  <p className="font-semibold">@{userData.username}</p>
+                  <p className="text-xs text-muted-foreground">{t("profile.piAccount")}</p>
+                </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => go("/profile")}>{t("nav.profile")}</DropdownMenuItem>
-                <DropdownMenuItem onClick={doLogout}>{t("menu.logout")}</DropdownMenuItem>
+                <DropdownMenuItem className="gap-3 py-2.5" onClick={() => go("/profile")}><User className="h-4 w-4 text-primary" />{t("nav.profile")}</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <div className="p-1">
+                  <button type="button" onClick={doLogout} className="flex w-full items-center justify-center gap-2 rounded-md bg-destructive/10 py-2.5 text-sm font-medium text-destructive active:bg-destructive/20">
+                    <LogOut className="h-4 w-4" />{t("menu.logout")}
+                  </button>
+                </div>
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
@@ -142,32 +152,40 @@ export function Header() {
       </div>
 
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side={dir === "rtl" ? "right" : "left"} className="w-72 gap-0 overflow-y-auto p-0">
+        <SheetContent side={dir === "rtl" ? "right" : "left"} className="w-72 gap-0 overflow-y-auto bg-card p-0">
           <SheetHeader className="border-b p-4 text-start">
-            <SheetTitle>Eservices</SheetTitle>
-            {isAuthenticated && userData && <p className="text-sm text-muted-foreground">@{userData.username}</p>}
+            <SheetTitle className="sr-only">Eservices</SheetTitle>
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 font-semibold text-primary">
+                {(userData?.username ?? "E").slice(0, 1).toUpperCase()}
+              </div>
+              <div className="min-w-0">
+                <p className="truncate font-semibold">{isAuthenticated && userData ? `@${userData.username}` : "Eservices"}</p>
+                {isAuthenticated && userData && <p className="text-xs text-muted-foreground">{t("profile.piAccount")}</p>}
+              </div>
+            </div>
           </SheetHeader>
-          <p className="px-4 pb-1.5 pt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("menu.tools")}</p>
-          <nav className="mx-3 overflow-hidden rounded-xl border bg-card">
+          <p className="px-4 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("menu.tools")}</p>
+          <nav className="space-y-0.5 px-2">
             {tools.map((n) => (
-              <button key={n.href} type="button" className={rowCls} onClick={() => go(n.href)}>
-                <n.icon className="h-5 w-5 text-muted-foreground" />
+              <button key={n.href} type="button" className={`${rowCls} ${isHere(n.href) ? "bg-primary/10 font-medium" : ""}`} onClick={() => go(n.href)}>
+                <n.icon className="h-5 w-5 text-primary" />
                 {n.label}
               </button>
             ))}
           </nav>
-          <p className="px-4 pb-1.5 pt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("menu.about")}</p>
-          <nav className="mx-3 overflow-hidden rounded-xl border bg-card">
+          <p className="px-4 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("menu.about")}</p>
+          <nav className="space-y-0.5 px-2">
             {about.map((n) => (
-              <button key={n.href} type="button" className={rowCls} onClick={() => go(n.href)}>
-                <n.icon className="h-5 w-5 text-muted-foreground" />
+              <button key={n.href} type="button" className={`${rowCls} ${isHere(n.href) ? "bg-primary/10 font-medium" : ""}`} onClick={() => go(n.href)}>
+                <n.icon className="h-5 w-5 text-primary" />
                 {n.label}
               </button>
             ))}
           </nav>
-          <div className="p-3 pt-4">
+          <div className="p-4 pt-5">
             {isAuthenticated ? (
-              <Button variant="outline" className="w-full gap-2" onClick={doLogout}>
+              <Button variant="outline" className="w-full gap-2 border-destructive/40 bg-destructive/10 font-medium text-destructive hover:bg-destructive/15 hover:text-destructive" onClick={doLogout}>
                 <LogOut className="h-4 w-4" />
                 {t("menu.logout")}
               </Button>

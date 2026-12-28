@@ -219,7 +219,7 @@ function GettingStarted() {
         {steps.map((x) => (
           <button key={x.key} type="button" onClick={() => router.push(x.href)} className="flex w-full items-center gap-3 rounded-lg border bg-background p-3 text-start">
             {x.ok ? <CheckCircle2 className="h-5 w-5 shrink-0 text-green-600" /> : <Circle className="h-5 w-5 shrink-0 text-muted-foreground" />}
-            <span className={x.ok ? "text-sm text-muted-foreground line-through" : "text-sm font-medium"}>{t("home.step." + x.key)}</span>
+            <span className={x.ok ? "text-sm text-muted-foreground" : "text-sm font-medium"}>{t("home.step." + x.key)}</span>
             <ChevronRight className="ms-auto h-4 w-4 text-muted-foreground rtl:rotate-180" />
           </button>
         ))}

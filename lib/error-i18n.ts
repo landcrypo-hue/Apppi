@@ -15,6 +15,11 @@ const FR_AR: Record<string, [string, string]> = {
   "This professional has too many pending requests": ["Ce professionnel a trop de demandes en attente.", "لدى هذا المهني طلبات كثيرة قيد الانتظار."],
   "You cannot report yourself": ["Vous ne pouvez pas vous signaler vous-même.", "لا يمكنك الإبلاغ عن نفسك."],
   "No photo to report": ["Aucune photo à signaler.", "لا توجد صورة للإبلاغ عنها."],
+  "Rating must be between 1 and 5": ["La note doit être comprise entre 1 et 5.", "يجب أن يكون التقييم بين 1 و5."],
+  "You can rate a professional only after your request was accepted": ["Vous pouvez noter un professionnel seulement après l'acceptation de votre demande.", "يمكنك تقييم المهني فقط بعد قبول طلبك."],
+  "You already rated this request": ["Vous avez déjà noté cette demande.", "لقد قيّمت هذا الطلب مسبقًا."],
+  "You already rated this professional recently": ["Vous avez déjà noté ce professionnel récemment.", "لقد قيّمت هذا المهني مؤخرًا."],
+  "Review not found": ["Avis introuvable.", "التقييم غير موجود."],
   "Daily limit of reports reached": ["Limite quotidienne de signalements atteinte.", "تم بلوغ الحد اليومي للبلاغات."],
   "Notice already sent in the last 12 hours": ["Avis déjà envoyé au cours des 12 dernières heures", "تم إرسال الإشعار خلال الـ12 ساعة الماضية"],
   "Meeting not found": ["Assemblée introuvable", "الاجتماع غير موجود"],
@@ -202,6 +207,8 @@ export const KNOWN_ERRORS = Object.keys(FR_AR)
 
 const NOTICE_TITLES: Record<string, [string, string]> = {
   "New request received": ["Nouvelle demande reçue", "تم استلام طلب جديد"],
+  "New review received": ["Nouvel avis reçu", "تقييم جديد مستلم"],
+  "Your profile was removed from the directory after low ratings": ["Votre fiche a été retirée de l'annuaire après des notes très basses", "تمت إزالة بطاقتك من الدليل بعد تقييمات منخفضة جدًا"],
   "Your request was accepted": ["Votre demande a été acceptée", "تم قبول طلبك"],
   "Your request was declined": ["Votre demande a été refusée", "تم رفض طلبك"],
   "Your profile was hidden after several reports": ["Votre fiche a été masquée après plusieurs signalements", "تم إخفاء بطاقتك بعد عدة بلاغات"],

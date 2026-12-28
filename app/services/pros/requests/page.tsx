@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, MessageCircle, Phone } from "lucide-react"
+import { ArrowLeft, MessageCircle, Phone, Star } from "lucide-react"
 import { Header } from "@/components/header"
 import { BottomNav } from "@/components/bottom-nav"
 import { RequireAuth } from "@/components/require-auth"
-import { cardCls, StatusPill, callBtnCls, waBtnCls } from "@/components/pros/common"
+import { cardCls, StarPicker, Stars, StatusPill, callBtnCls, waBtnCls } from "@/components/pros/common"
 import { Empty, ErrorNote, Loading, inputCls, useBusy, useLoad, type Row } from "@/components/syndic/common"
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/contexts/i18n-context"
@@ -28,6 +28,12 @@ function Incoming({ r, onDone }: { r: Row; onDone: () => void }) {
       </div>
       <p className="whitespace-pre-wrap text-sm">{r.message}</p>
       {r.status !== "pending" && r.reply && <p className="text-xs text-muted-foreground">{t("pro.replyOf")} : {r.reply}</p>}
+      {r.review_rating ? (
+        <div className="space-y-0.5 rounded-xl bg-[#f3f5fc] p-3 text-sm dark:bg-slate-800">
+          <p className="flex items-center gap-2 text-xs font-semibold"><Stars value={r.review_rating} /> {t("pro.rate.received")}</p>
+          {r.review_comment && <p className="text-muted-foreground">{r.review_comment}</p>}
+        </div>
+      ) : null}
       {r.status === "pending" && (
         <>
           <textarea className={inputCls} rows={2} maxLength={300} placeholder={t("pro.req.replyPh")} value={reply} onChange={(e) => setReply(e.target.value)} />
@@ -48,6 +54,9 @@ function Outgoing({ r, onDone }: { r: Row; onDone: () => void }) {
   const { t, date } = useI18n()
   const { busy, err, run } = useBusy()
   const wa = r.whatsapp ? String(r.whatsapp).replace(/\D/g, "") : ""
+  const [rating, setRating] = useState(0)
+  const [comment, setComment] = useState("")
+  const [openRate, setOpenRate] = useState(false)
   return (
     <div className={`${cardCls} space-y-2 p-4`}>
       <div className="flex items-start justify-between gap-2">
@@ -65,6 +74,24 @@ function Outgoing({ r, onDone }: { r: Row; onDone: () => void }) {
           {wa && <Button asChild className={waBtnCls}><a href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer"><MessageCircle className="h-4 w-4" /> WhatsApp</a></Button>}
         </div>
       )}
+      {r.review_rating ? (
+        <div className="space-y-1 rounded-xl bg-[#f3f5fc] p-3 text-sm dark:bg-slate-800">
+          <p className="flex items-center gap-2 text-xs font-semibold"><Stars value={r.review_rating} /> {t("pro.rate.yours")}</p>
+          {r.review_comment && <p className="text-muted-foreground">{r.review_comment}</p>}
+          <Button size="sm" variant="ghost" className="px-0" disabled={busy} onClick={() => run(() => api(`/api/pros/requests/${r.id}/review`, { method: "DELETE" }), onDone)}>{t("pro.rate.delete")}</Button>
+        </div>
+      ) : r.status === "accepted" ? (
+        openRate ? (
+          <div className="space-y-2 rounded-xl border border-dashed p-3">
+            <p className="text-sm font-semibold">{t("pro.rate.title")}</p>
+            <StarPicker value={rating} onChange={setRating} />
+            <textarea className={inputCls} rows={3} maxLength={300} placeholder={t("pro.rate.comment")} value={comment} onChange={(e) => setComment(e.target.value)} />
+            <Button size="sm" disabled={busy || rating < 1} onClick={() => run(() => api(`/api/pros/requests/${r.id}/review`, { method: "POST", body: { rating, comment: comment || undefined } }), onDone)}>{t("pro.rate.send")}</Button>
+          </div>
+        ) : (
+          <Button variant="outline" className="w-full gap-2" onClick={() => setOpenRate(true)}><Star className="h-4 w-4" aria-hidden="true" /> {t("pro.rate.cta")}</Button>
+        )
+      ) : null}
       <ErrorNote message={err} />
       <div className="flex flex-wrap gap-2">
         {r.pid && <Button size="sm" variant="ghost" onClick={() => router.push(`/services/pros/${r.pid}`)}>{t("pro.req.view")}</Button>}

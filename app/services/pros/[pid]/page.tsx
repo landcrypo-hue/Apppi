@@ -6,7 +6,7 @@ import { ArrowLeft, Flag, MapPin, Phone, MessageCircle, Send, ShieldAlert } from
 import { Header } from "@/components/header"
 import { BottomNav } from "@/components/bottom-nav"
 import { RequireAuth } from "@/components/require-auth"
-import { PiBadge, ProAvatar, cardCls, piPrice, StatusPill, callBtnCls, waBtnCls } from "@/components/pros/common"
+import { PiBadge, ProAvatar, QualityBadge, RatingLine, Stars, cardCls, piPrice, StatusPill, callBtnCls, waBtnCls } from "@/components/pros/common"
 import { ErrorNote, Field, Loading, inputCls, useBusy, useLoad, type Row } from "@/components/syndic/common"
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/contexts/i18n-context"
@@ -38,18 +38,30 @@ function ReportBox({ pid, kind, onDone }: { pid: string; kind: "profile" | "phot
 
 function Detail({ pid }: { pid: string }) {
   const router = useRouter()
-  const { t } = useI18n()
-  const d = useLoad(() => api<{ pro: Row; offers: Row[]; mine: boolean; request: Row | null; contact: { phone: string | null; whatsapp: string | null } | null; reported: string[] }>(`/api/pros/${pid}`), [pid])
+  const { t, date } = useI18n()
+  const d = useLoad(() => api<{ pro: Row; rating: { avg: number; count: number }; badges: string[]; reviews: Row[]; reviews_more: boolean; offers: Row[]; mine: boolean; request: Row | null; contact: { phone: string | null; whatsapp: string | null } | null; reported: string[] }>(`/api/pros/${pid}`), [pid])
   const { busy, err, run } = useBusy()
   const [msg, setMsg] = useState("")
   const [offer, setOffer] = useState("")
   const [sent, setSent] = useState(false)
   const [rep, setRep] = useState<"" | "profile" | "photo">("")
   const [thanks, setThanks] = useState(false)
+  const [extra, setExtra] = useState<Row[]>([])
+  const [moreLeft, setMoreLeft] = useState<boolean | null>(null)
+  const [moreBusy, setMoreBusy] = useState(false)
 
   if (d.loading && !d.data) return <Loading />
   if (!d.data) return <ErrorNote message={d.error} />
-  const { pro, offers, mine, request, contact, reported } = d.data
+  const { pro, rating, badges, reviews, offers, mine, request, contact, reported } = d.data
+  const allReviews = [...reviews, ...extra]
+  const hasMore = moreLeft === null ? d.data.reviews_more : moreLeft
+  const loadMore = () => {
+    setMoreBusy(true)
+    api<{ reviews: Row[]; more: boolean }>(`/api/pros/${pid}/reviews?offset=${allReviews.length}`)
+      .then((r) => { setExtra((x) => [...x, ...r.reviews]); setMoreLeft(r.more) })
+      .catch(() => setMoreLeft(false))
+      .finally(() => setMoreBusy(false))
+  }
   const open = request?.status === "pending"
   const wa = contact?.whatsapp ? contact.whatsapp.replace(/\D/g, "") : ""
 
@@ -70,8 +82,10 @@ function Detail({ pid }: { pid: string }) {
             )}
           </div>
         </div>
+        <RatingLine rating={rating} />
         <div className="flex flex-wrap items-center gap-2">
           <PiBadge />
+          {badges.map((b) => <QualityBadge key={b} kind={b} />)}
           {pro.languages?.length ? <span className="text-xs text-muted-foreground">{pro.languages.map((l: string) => LANG_NAMES[l] ?? l).join(" · ")}</span> : null}
         </div>
       </div>
@@ -97,6 +111,28 @@ function Detail({ pid }: { pid: string }) {
             ))
           )}
         </div>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-[#3b4f8f] dark:text-blue-300">{t("pro.reviews")}</h2>
+        <div className={`${cardCls} px-4 py-1`}>
+          {allReviews.length === 0 ? (
+            <p className="py-3 text-sm text-muted-foreground">{t("pro.reviews.none")}</p>
+          ) : (
+            allReviews.map((rv, i) => (
+              <div key={rv.id} className={`space-y-1 py-3 text-sm ${i ? "border-t border-[#e3e7f3] dark:border-slate-700" : ""}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2"><Stars value={rv.rating} /><b className="truncate">{rv.client_username || "—"}</b></span>
+                  <span className="shrink-0 text-[11px] text-muted-foreground">{date(rv.created_at)}</span>
+                </div>
+                {rv.comment && <p className="whitespace-pre-wrap text-muted-foreground">{rv.comment}</p>}
+              </div>
+            ))
+          )}
+        </div>
+        {hasMore && (
+          <Button variant="outline" className="w-full" disabled={moreBusy} onClick={loadMore}>{t("pro.reviews.more")}</Button>
+        )}
       </section>
 
       {contact && (contact.phone || contact.whatsapp) && (

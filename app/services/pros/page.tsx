@@ -7,7 +7,7 @@ import { Header } from "@/components/header"
 import { BottomNav } from "@/components/bottom-nav"
 import { RequireAuth } from "@/components/require-auth"
 import { ServiceHeader } from "@/components/service-header"
-import { PRO_CATS, PiBadge, ProAvatar, cardCls, piPrice, type ProListItem } from "@/components/pros/common"
+import { PRO_CATS, PiBadge, ProAvatar, QualityBadge, RatingLine, cardCls, piPrice, type ProListItem } from "@/components/pros/common"
 import { Empty, ErrorNote, Loading, inputCls } from "@/components/syndic/common"
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/contexts/i18n-context"
@@ -92,7 +92,8 @@ function Directory() {
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold">{p.display_name}</span>
                 <span className="block truncate text-xs text-muted-foreground">{[t("pro.cat." + p.category), p.city].filter(Boolean).join(" · ")}</span>
-                <span className="mt-1 block"><PiBadge /></span>
+                <span className="mt-1 block"><RatingLine rating={p.rating} /></span>
+                <span className="mt-1 flex flex-wrap items-center gap-1"><PiBadge />{p.badge ? <QualityBadge kind={p.badge} /> : null}</span>
               </span>
               {p.from_price_cents ? (
                 <span className="shrink-0 text-end">

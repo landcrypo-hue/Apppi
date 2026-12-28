@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { BadgeCheck, User } from "lucide-react"
+import { BadgeCheck, Star, ThumbsUp, Zap, User } from "lucide-react"
 import { useI18n } from "@/contexts/i18n-context"
 
 export const PRO_CATS = ["construction", "plumbing", "electricity", "painting", "cleaning", "moving", "repair", "translation", "paperwork", "tutoring", "digital", "transport", "other"] as const
@@ -20,6 +20,8 @@ export interface ProListItem {
   languages: string[]
   from_price_cents: number | null
   thumb: string | null
+  rating?: { avg: number; count: number }
+  badge?: "recommended" | "top" | null
 }
 
 // 1500 -> "15 Pi", 1250 -> "12.5 Pi"
@@ -72,3 +74,63 @@ export function StatusPill({ status, label }: { status: string; label: string })
 
 export const callBtnCls = "gap-2 bg-[#1e3a8a] text-white hover:bg-[#2f55c4] hover:text-white"
 export const waBtnCls = "gap-2 bg-[#128c4a] text-white hover:bg-[#0f7a40] hover:text-white"
+
+export function Stars({ value, size = 14 }: { value: number; size?: number }) {
+  const full = Math.round(value)
+  return (
+    <span className="inline-flex items-center" role="img" aria-label={`${value} / 5`}>
+      {[1, 2, 3, 4, 5].map((i) => (
+        <Star key={i} style={{ width: size, height: size }} className={i <= full ? "fill-[#c8962c] text-[#c8962c]" : "text-[#c9cfe0] dark:text-slate-600"} aria-hidden="true" />
+      ))}
+    </span>
+  )
+}
+
+export function StarPicker({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  const { t } = useI18n()
+  return (
+    <div className="flex items-center gap-1" role="radiogroup" aria-label={t("pro.rate.pick")}>
+      {[1, 2, 3, 4, 5].map((i) => (
+        <button key={i} type="button" role="radio" aria-checked={value === i} aria-label={`${i} / 5`} onClick={() => onChange(i)} className="rounded p-1.5">
+          <Star className={`h-8 w-8 ${i <= value ? "fill-[#c8962c] text-[#c8962c]" : "text-[#c9cfe0] dark:text-slate-600"}`} aria-hidden="true" />
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function RatingLine({ rating }: { rating?: { avg: number; count: number } }) {
+  const { t } = useI18n()
+  if (!rating || !rating.count) return <span className="text-[11px] text-muted-foreground">{t("pro.reviews.none")}</span>
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs">
+      <Stars value={rating.avg} size={13} />
+      <b>{rating.avg.toFixed(1)}</b>
+      <span className="text-muted-foreground">({rating.count})</span>
+    </span>
+  )
+}
+
+const BADGE_CLS = "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold"
+export function QualityBadge({ kind }: { kind: string }) {
+  const { t } = useI18n()
+  if (kind === "top")
+    return (
+      <span className={`${BADGE_CLS} border-[#e7c978] bg-[#fbf1d6] text-[#7a5a0c] dark:border-amber-700 dark:bg-amber-900/40 dark:text-amber-200`}>
+        <ThumbsUp className="h-3 w-3" aria-hidden="true" /> {t("pro.badge.top")}
+      </span>
+    )
+  if (kind === "recommended")
+    return (
+      <span className={`${BADGE_CLS} border-[#b9dfc6] bg-[#e6f5ec] text-[#14653a] dark:border-green-700 dark:bg-green-900/40 dark:text-green-200`}>
+        <ThumbsUp className="h-3 w-3" aria-hidden="true" /> {t("pro.badge.recommended")}
+      </span>
+    )
+  if (kind === "fast")
+    return (
+      <span className={`${BADGE_CLS} border-[#cdd6f3] bg-[#eef1fb] text-[#1e3a8a] dark:border-slate-600 dark:bg-slate-800 dark:text-blue-200`}>
+        <Zap className="h-3 w-3" aria-hidden="true" /> {t("pro.badge.fast")}
+      </span>
+    )
+  return null
+}

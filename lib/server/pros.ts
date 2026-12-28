@@ -18,6 +18,13 @@ const MAX_PENDING_PER_PRO = 50
 const HIDE_AFTER_PROFILE_REPORTS = 3
 const HIDE_PHOTO_AFTER_REPORTS = 2
 const PAGE = 20
+const REVIEWS_PAGE = 10
+const REVIEW_COOLDOWN_DAYS = 90 // one review per client and professional every 90 days
+const BADGE_RECOMMENDED = { min: 5, avg: 4.0 }
+const BADGE_TOP = { min: 15, avg: 4.6 }
+const BADGE_FAST = { minAnswered: 5, share: 0.8 } // 80% of requests answered within 24 h
+const SUSPEND_MIN_REVIEWS = 8
+const SUSPEND_BELOW_AVG = 2.5
 const MAX_PRICE_CENTS = 1_000_000 // 10,000 Pi
 const PHONE_RE = /^\+?[0-9][0-9 ]{6,17}$/
 
@@ -94,6 +101,53 @@ async function visibleByPid(c: Ctx, pid: string): Promise<Row> {
   return p
 }
 
+
+interface Rating { avg: number; count: number }
+
+async function ratingOf(c: Ctx, uid: string): Promise<Rating> {
+  const r = await c.db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(rating),0) AS s FROM pro_reviews WHERE pro_uid = ?").bind(uid).first<Row>()
+  const count = Number(r?.n ?? 0)
+  return { count, avg: count ? Math.round((Number(r?.s ?? 0) / count) * 10) / 10 : 0 }
+}
+
+// Badges are computed from the data, never set by hand.
+async function badgesOf(c: Ctx, uid: string, rating: Rating): Promise<string[]> {
+  const out: string[] = []
+  if (rating.count >= BADGE_TOP.min && rating.avg >= BADGE_TOP.avg) out.push("top")
+  else if (rating.count >= BADGE_RECOMMENDED.min && rating.avg >= BADGE_RECOMMENDED.avg) out.push("recommended")
+  const f = await c.db
+    .prepare(
+      `SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN (julianday(responded_at) - julianday(created_at)) <= 1 THEN 1 ELSE 0 END),0) AS fast
+       FROM pro_requests WHERE pro_uid = ? AND status IN ('accepted','declined') AND responded_at IS NOT NULL AND created_at > datetime('now','-90 days')`,
+    )
+    .bind(uid)
+    .first<Row>()
+  const n = Number(f?.n ?? 0)
+  if (n >= BADGE_FAST.minAnswered && Number(f?.fast ?? 0) / n >= BADGE_FAST.share) out.push("fast")
+  return out
+}
+
+async function reviewsOf(c: Ctx, uid: string, offset: number) {
+  const r = await c.db
+    .prepare("SELECT id, client_username, rating, comment, created_at FROM pro_reviews WHERE pro_uid = ? ORDER BY created_at DESC LIMIT ? OFFSET ?")
+    .bind(uid, REVIEWS_PAGE + 1, offset)
+    .all<Row>()
+  const rows = r.results ?? []
+  return { reviews: rows.slice(0, REVIEWS_PAGE), more: rows.length > REVIEWS_PAGE }
+}
+
+// Automatic protection: a profile with many low ratings is taken off the directory.
+async function suspendIfLow(c: Ctx, uid: string) {
+  const r = await ratingOf(c, uid)
+  if (r.count >= SUSPEND_MIN_REVIEWS && r.avg < SUSPEND_BELOW_AVG) {
+    const cur = await c.db.prepare("SELECT status FROM pro_profiles WHERE uid = ?").bind(uid).first<Row>()
+    if (cur?.status === "active") {
+      await c.db.prepare("UPDATE pro_profiles SET status = 'suspended' WHERE uid = ?").bind(uid).run()
+      await notify(c.db, [uid], { kind: "pro_suspended", title: "Your profile was removed from the directory after low ratings", body: "Contact support if you think this is a mistake.", link: "/services/pros/me" })
+    }
+  }
+}
+
 // ── Routes ─────────────────────────────────────────────────────────────────
 const routes: Route[] = [
   route("GET", "/", 200, async (c) => {
@@ -112,18 +166,28 @@ const routes: Route[] = [
       .prepare(
         `SELECT p.pid, p.display_name, p.category, p.city, p.country, p.languages, p.photo_hidden,
           (SELECT MIN(price_cents) FROM pro_offers o WHERE o.uid = p.uid) AS from_price_cents,
-          (SELECT thumb FROM pro_photos ph WHERE ph.uid = p.uid) AS thumb
-         FROM pro_profiles p WHERE ${where.join(" AND ")} ORDER BY p.updated_at DESC LIMIT ${PAGE + 1} OFFSET ${offset}`,
+          (SELECT thumb FROM pro_photos ph WHERE ph.uid = p.uid) AS thumb,
+          (SELECT COUNT(*) FROM pro_reviews rv WHERE rv.pro_uid = p.uid) AS review_count,
+          (SELECT COALESCE(SUM(rating),0) FROM pro_reviews rv WHERE rv.pro_uid = p.uid) AS review_sum
+         FROM pro_profiles p WHERE ${where.join(" AND ")}
+         ORDER BY ((SELECT COALESCE(SUM(rating),0) FROM pro_reviews rv WHERE rv.pro_uid = p.uid) + 17.5) / ((SELECT COUNT(*) FROM pro_reviews rv WHERE rv.pro_uid = p.uid) + 5.0) DESC, p.updated_at DESC
+         LIMIT ${PAGE + 1} OFFSET ${offset}`,
       )
       .bind(...args)
       .all<Row>()
     const rows = r.results ?? []
     return {
-      pros: rows.slice(0, PAGE).map((x) => ({
-        pid: x.pid, display_name: x.display_name, category: x.category, city: x.city, country: x.country,
-        languages: String(x.languages || "").split(",").filter(Boolean),
-        from_price_cents: x.from_price_cents, thumb: x.photo_hidden ? null : x.thumb,
-      })),
+      pros: rows.slice(0, PAGE).map((x) => {
+        const count = Number(x.review_count ?? 0)
+        const avg = count ? Math.round((Number(x.review_sum ?? 0) / count) * 10) / 10 : 0
+        return {
+          pid: x.pid, display_name: x.display_name, category: x.category, city: x.city, country: x.country,
+          languages: String(x.languages || "").split(",").filter(Boolean),
+          from_price_cents: x.from_price_cents, thumb: x.photo_hidden ? null : x.thumb,
+          rating: { avg, count },
+          badge: count >= BADGE_TOP.min && avg >= BADGE_TOP.avg ? "top" : count >= BADGE_RECOMMENDED.min && avg >= BADGE_RECOMMENDED.avg ? "recommended" : null,
+        }
+      }),
       more: rows.length > PAGE,
     }
   }),
@@ -203,15 +267,18 @@ const routes: Route[] = [
     const box = c.q.get("box") === "out" ? "out" : "in"
     if (box === "in") {
       const r = await c.db
-        .prepare("SELECT id, client_username, offer_title, message, status, reply, created_at, responded_at FROM pro_requests WHERE pro_uid = ? ORDER BY (status = 'pending') DESC, created_at DESC LIMIT 100")
+        .prepare(
+          `SELECT q.id, q.client_username, q.offer_title, q.message, q.status, q.reply, q.created_at, q.responded_at, rv.rating AS review_rating, rv.comment AS review_comment
+           FROM pro_requests q LEFT JOIN pro_reviews rv ON rv.request_id = q.id WHERE q.pro_uid = ? ORDER BY (q.status = 'pending') DESC, q.created_at DESC LIMIT 100`,
+        )
         .bind(c.user.uid)
         .all<Row>()
       return { requests: r.results ?? [] }
     }
     const r = await c.db
       .prepare(
-        `SELECT r.id, r.offer_title, r.message, r.status, r.reply, r.created_at, r.responded_at, p.pid, p.display_name, p.phone, p.whatsapp
-         FROM pro_requests r LEFT JOIN pro_profiles p ON p.uid = r.pro_uid WHERE r.client_uid = ? ORDER BY r.created_at DESC LIMIT 100`,
+        `SELECT r.id, r.offer_title, r.message, r.status, r.reply, r.created_at, r.responded_at, p.pid, p.display_name, p.phone, p.whatsapp, rv.rating AS review_rating, rv.comment AS review_comment
+         FROM pro_requests r LEFT JOIN pro_profiles p ON p.uid = r.pro_uid LEFT JOIN pro_reviews rv ON rv.request_id = r.id WHERE r.client_uid = ? ORDER BY r.created_at DESC LIMIT 100`,
       )
       .bind(c.user.uid)
       .all<Row>()
@@ -247,6 +314,44 @@ const routes: Route[] = [
     return { status: "cancelled" }
   }),
 
+  route("POST", "/requests/:id/review", 201, async (c) => {
+    const id = reqId(c.p.id, "request")
+    const rating = Math.round(Number(c.body.rating))
+    if (!Number.isFinite(rating) || rating < 1 || rating > 5) throw new HttpError(400, "Rating must be between 1 and 5")
+    const comment = optStr(c.body.comment, "comment", 300)
+    assertCleanText(comment)
+    const r = await c.db.prepare("SELECT * FROM pro_requests WHERE id = ? AND client_uid = ?").bind(id, c.user.uid).first<Row>()
+    if (!r) throw new HttpError(404, "Request not found")
+    if (r.status !== "accepted") throw new HttpError(409, "You can rate a professional only after your request was accepted")
+    if (await c.db.prepare("SELECT 1 AS ok FROM pro_reviews WHERE request_id = ?").bind(id).first()) throw new HttpError(409, "You already rated this request")
+    const recent = await c.db
+      .prepare(`SELECT 1 AS ok FROM pro_reviews WHERE pro_uid = ? AND client_uid = ? AND created_at > datetime('now','-${REVIEW_COOLDOWN_DAYS} days')`)
+      .bind(r.pro_uid, c.user.uid)
+      .first()
+    if (recent) throw new HttpError(409, "You already rated this professional recently")
+    await c.db
+      .prepare("INSERT INTO pro_reviews (id, request_id, pro_uid, client_uid, client_username, rating, comment) VALUES (?,?,?,?,?,?,?)")
+      .bind(crypto.randomUUID(), id, r.pro_uid, c.user.uid, c.user.username || "", rating, comment)
+      .run()
+    await notify(c.db, [r.pro_uid], { kind: "pro_review", title: "New review received", body: `${rating}/5`, link: "/services/pros/requests?box=in" })
+    await suspendIfLow(c, r.pro_uid)
+    return { rating }
+  }),
+
+  route("DELETE", "/requests/:id/review", 200, async (c) => {
+    const id = reqId(c.p.id, "request")
+    const r = await c.db.prepare("SELECT pro_uid FROM pro_reviews WHERE request_id = ? AND client_uid = ?").bind(id, c.user.uid).first<Row>()
+    if (!r) throw new HttpError(404, "Review not found")
+    await c.db.prepare("DELETE FROM pro_reviews WHERE request_id = ? AND client_uid = ?").bind(id, c.user.uid).run()
+    return { deleted: true }
+  }),
+
+  route("GET", "/:pid/reviews", 200, async (c) => {
+    const p = await visibleByPid(c, reqId(c.p.pid, "professional"))
+    const offset = Math.max(0, Math.min(2000, Number(c.q.get("offset")) || 0))
+    return reviewsOf(c, p.uid, offset)
+  }),
+
   route("GET", "/:pid", 200, async (c) => {
     const p = await visibleByPid(c, reqId(c.p.pid, "professional"))
     const mine = p.uid === c.user.uid
@@ -254,8 +359,14 @@ const routes: Route[] = [
     const myReq = mine ? null : await c.db.prepare("SELECT id, status, reply, created_at FROM pro_requests WHERE pro_uid = ? AND client_uid = ? ORDER BY created_at DESC LIMIT 1").bind(p.uid, c.user.uid).first<Row>()
     const accepted = !!myReq && myReq.status === "accepted"
     const reported = mine ? [] : ((await c.db.prepare("SELECT kind FROM pro_reports WHERE pro_uid = ? AND reporter_uid = ?").bind(p.uid, c.user.uid).all<Row>()).results ?? []).map((x) => x.kind)
+    const rating = await ratingOf(c, p.uid)
+    const { reviews, more } = await reviewsOf(c, p.uid, 0)
     return {
       pro: publicProfile(p, ph),
+      rating,
+      badges: await badgesOf(c, p.uid, rating),
+      reviews,
+      reviews_more: more,
       offers: await offersOf(c, p.uid),
       mine,
       request: myReq ? { id: myReq.id, status: myReq.status, reply: myReq.reply, created_at: myReq.created_at } : null,

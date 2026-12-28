@@ -34,6 +34,11 @@ export async function exportMyData(c: Ctx) {
     notifications: await all(db, "SELECT kind, title, body, created_at FROM notifications WHERE uid = ? ORDER BY created_at DESC", uid),
     payments: await all(db, "SELECT * FROM payments WHERE uid = ?", uid),
     plans: await all(db, "SELECT plan, tier, ends_at FROM plan_subscriptions WHERE uid = ?", uid),
+    professional_profile: await all(db, "SELECT display_name, category, city, country, languages, bio, phone, whatsapp, listed, status, created_at FROM pro_profiles WHERE uid = ?", uid),
+    professional_services: await all(db, "SELECT title, price_cents FROM pro_offers WHERE uid = ?", uid),
+    professional_requests_received: await all(db, "SELECT client_username, offer_title, message, status, reply, created_at FROM pro_requests WHERE pro_uid = ?", uid),
+    professional_requests_sent: await all(db, "SELECT offer_title, message, status, reply, created_at FROM pro_requests WHERE client_uid = ?", uid),
+    professional_reports_sent: await all(db, "SELECT kind, reason, created_at FROM pro_reports WHERE reporter_uid = ?", uid),
   }
   let profile = await db.prepare("SELECT uid, username, wallet_address, created_at, last_login_at FROM users WHERE uid = ?").bind(uid).first<Row>().catch(() => null)
   if (!profile) profile = await db.prepare("SELECT uid, username, created_at, last_login_at FROM users WHERE uid = ?").bind(uid).first<Row>()
@@ -161,6 +166,11 @@ const routes: Route[] = [
       d("DELETE FROM referral_credits WHERE uid = ?", uid),
       d("DELETE FROM referral_codes WHERE uid = ?", uid),
       d("DELETE FROM referrals WHERE invitee_uid = ? OR referrer_uid = ?", uid, uid),
+      d("DELETE FROM pro_offers WHERE uid = ?", uid),
+      d("DELETE FROM pro_photos WHERE uid = ?", uid),
+      d("DELETE FROM pro_profiles WHERE uid = ?", uid),
+      d("DELETE FROM pro_requests WHERE pro_uid = ? OR client_uid = ?", uid, uid),
+      d("DELETE FROM pro_reports WHERE pro_uid = ? OR reporter_uid = ?", uid, uid),
       d("DELETE FROM users WHERE uid = ?", uid),
     )
     await c.db.batch(stmts)

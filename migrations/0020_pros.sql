@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS pro_profiles (uid TEXT PRIMARY KEY, pid TEXT NOT NULL UNIQUE, display_name TEXT NOT NULL, category TEXT NOT NULL, city TEXT, country TEXT, languages TEXT NOT NULL DEFAULT '', bio TEXT, phone TEXT, whatsapp TEXT, listed INTEGER NOT NULL DEFAULT 1, status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','hidden','suspended')), photo_hidden INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE INDEX IF NOT EXISTS idx_pro_profiles_cat ON pro_profiles (category, status, listed);
+CREATE TABLE IF NOT EXISTS pro_photos (uid TEXT PRIMARY KEY, thumb TEXT NOT NULL, photo TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS pro_offers (id TEXT PRIMARY KEY, uid TEXT NOT NULL, title TEXT NOT NULL, price_cents INTEGER NOT NULL, position INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS idx_pro_offers_uid ON pro_offers (uid);
+CREATE TABLE IF NOT EXISTS pro_requests (id TEXT PRIMARY KEY, pro_uid TEXT NOT NULL, client_uid TEXT NOT NULL, client_username TEXT NOT NULL DEFAULT '', offer_id TEXT, offer_title TEXT, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','declined','cancelled')), reply TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), responded_at TEXT);
+CREATE INDEX IF NOT EXISTS idx_pro_requests_pro ON pro_requests (pro_uid, status);
+CREATE INDEX IF NOT EXISTS idx_pro_requests_client ON pro_requests (client_uid, created_at);
+CREATE TABLE IF NOT EXISTS pro_reports (id TEXT PRIMARY KEY, pro_uid TEXT NOT NULL, reporter_uid TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('profile','photo')), reason TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE (pro_uid, reporter_uid, kind));
+CREATE INDEX IF NOT EXISTS idx_pro_reports_reporter ON pro_reports (reporter_uid, created_at);

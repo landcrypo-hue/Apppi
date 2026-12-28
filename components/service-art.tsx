@@ -10,6 +10,7 @@ const ART = {
   locations: `<path d="M10 38 40 12l30 26" /><path d="M16 34v34h48V34" class="fp"/><rect x="33" y="46" width="14" height="22" rx="2" class="fw"/><rect x="21" y="40" width="9" height="9" rx="1" class="fw"/><circle cx="62" cy="52" r="7" class="fg"/><path d="m67 57 8 8m-3-3 3-3"/><circle cx="62" cy="52" r="1.6" class="fi" stroke="none"/>`,
   paiements: `<circle cx="36" cy="42" r="24" class="fp"/><circle cx="36" cy="42" r="17" class="fw"/><path d="M27 35h18M31 35v14M40 35v14" stroke-width="3"/><rect x="46" y="14" width="26" height="18" rx="4" class="fg" transform="rotate(10 59 23)"/><path d="m55 22 5 2 5-2" transform="rotate(10 59 23)"/>`,
   support: `<path d="M12 44a28 28 0 0 1 56 0" /><rect x="8" y="42" width="12" height="18" rx="5" class="fp"/><rect x="60" y="42" width="12" height="18" rx="5" class="fp"/><path d="M66 60c0 8-8 10-18 10" /><rect x="40" y="66" width="10" height="8" rx="3" class="fg"/><circle cx="40" cy="38" r="9" class="fw"/><path d="M37 37a3 3 0 1 1 3 3v2"/><circle cx="40" cy="46" r=".6" class="fi"/>`,
+  pros: `<circle cx="30" cy="26" r="11" class="fw"/><path d="M10 66c0-12 9-20 20-20s20 8 20 20Z" class="fp"/><circle cx="55" cy="32" r="9" class="fw"/><path d="M42 66c1-9 7-15 14-15s14 6 14 15Z" class="fp"/><path d="m58 12 4 4 8-9" stroke-width="3"/>`,
 } as const
 
 export type ArtKey = keyof typeof ART

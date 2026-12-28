@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { Bell, Building2, ChevronRight, FileText, IdCard, LifeBuoy, ScanLine, Wallet, KeyRound } from "lucide-react"
+import { Bell, Building2, Users, ChevronRight, FileText, IdCard, LifeBuoy, ScanLine, Wallet, KeyRound } from "lucide-react"
 import { Header } from "@/components/header"
 import { BottomNav } from "@/components/bottom-nav"
 import { Badge } from "@/components/ui/badge"
@@ -11,6 +11,7 @@ import { useI18n } from "@/contexts/i18n-context"
 // status "live" = fully working end to end. Switch a line to "live" only when its real implementation ships.
 const SERVICES = [
   { key: "syndic", href: "/services/syndic", icon: Building2, status: "live" },
+  { key: "pros", href: "/services/pros", icon: Users, status: "live" },
   { key: "notifications", href: "/notifications", icon: Bell, status: "live" },
   { key: "rentals", href: "/services/rentals", icon: KeyRound, status: "live" },
   { key: "letters", href: "/services/letters", icon: FileText, status: "live" },

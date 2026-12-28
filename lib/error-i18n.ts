@@ -1,5 +1,21 @@
 // Server errors are English; this shows them in the user's language. Unknown messages stay as they are.
 const FR_AR: Record<string, [string, string]> = {
+  "Text cannot contain phone numbers, links, e-mails, wallet addresses or social accounts": ["Le texte ne peut pas contenir de numéro, lien, e-mail, adresse de portefeuille ou compte de réseau social.", "لا يمكن أن يحتوي النص على أرقام هاتف أو روابط أو بريد إلكتروني أو عناوين محافظ أو حسابات تواصل."],
+  "Text cannot ask for payment or contact outside the app": ["Le texte ne peut pas demander un paiement ou un contact en dehors de l'application.", "لا يمكن أن يطلب النص دفعًا أو تواصلًا خارج التطبيق."],
+  "Text contains words that are not allowed": ["Le texte contient des mots non autorisés.", "يحتوي النص على كلمات غير مسموحة."],
+  "Professional not found": ["Professionnel introuvable.", "المهني غير موجود."],
+  "Create your profile first": ["Créez d'abord votre fiche.", "أنشئ بطاقتك أولًا."],
+  "Too many services": ["Trop de prestations (10 au maximum).", "عدد الخدمات كبير جدًا (10 كحد أقصى)."],
+  "Price too high": ["Prix trop élevé.", "السعر مرتفع جدًا."],
+  "This request was already answered": ["Cette demande a déjà reçu une réponse.", "تم الرد على هذا الطلب مسبقًا."],
+  "Request not found": ["Demande introuvable.", "الطلب غير موجود."],
+  "You cannot send a request to yourself": ["Vous ne pouvez pas vous envoyer une demande.", "لا يمكنك إرسال طلب إلى نفسك."],
+  "You already have a pending request with this professional": ["Vous avez déjà une demande en attente avec ce professionnel.", "لديك طلب قيد الانتظار مع هذا المهني."],
+  "Daily limit of requests reached": ["Limite quotidienne de demandes atteinte.", "تم بلوغ الحد اليومي للطلبات."],
+  "This professional has too many pending requests": ["Ce professionnel a trop de demandes en attente.", "لدى هذا المهني طلبات كثيرة قيد الانتظار."],
+  "You cannot report yourself": ["Vous ne pouvez pas vous signaler vous-même.", "لا يمكنك الإبلاغ عن نفسك."],
+  "No photo to report": ["Aucune photo à signaler.", "لا توجد صورة للإبلاغ عنها."],
+  "Daily limit of reports reached": ["Limite quotidienne de signalements atteinte.", "تم بلوغ الحد اليومي للبلاغات."],
   "Notice already sent in the last 12 hours": ["Avis déjà envoyé au cours des 12 dernières heures", "تم إرسال الإشعار خلال الـ12 ساعة الماضية"],
   "Meeting not found": ["Assemblée introuvable", "الاجتماع غير موجود"],
   "Too many agenda points": ["Trop de points à l'ordre du jour", "نقاط جدول الأعمال كثيرة جدًا"],
@@ -185,6 +201,11 @@ export function localizeError(message: string, lang: "en" | "fr" | "ar" = curren
 export const KNOWN_ERRORS = Object.keys(FR_AR)
 
 const NOTICE_TITLES: Record<string, [string, string]> = {
+  "New request received": ["Nouvelle demande reçue", "تم استلام طلب جديد"],
+  "Your request was accepted": ["Votre demande a été acceptée", "تم قبول طلبك"],
+  "Your request was declined": ["Votre demande a été refusée", "تم رفض طلبك"],
+  "Your profile was hidden after several reports": ["Votre fiche a été masquée après plusieurs signalements", "تم إخفاء بطاقتك بعد عدة بلاغات"],
+  "Your photo was hidden after several reports": ["Votre photo a été masquée après plusieurs signalements", "تم إخفاء صورتك بعد عدة بلاغات"],
   "New message from your tenant": ["Nouveau message de votre locataire", "رسالة جديدة من مستأجرك"],
   "Your referral subscribed: 1 free month": ["Votre filleul s'est abonné : 1 mois offert", "اشترك مَن دعوته: شهر مجاني"],
   "A friend joined with your referral code": ["Un ami a rejoint avec votre code de parrainage", "انضم صديق بواسطة رمز الدعوة الخاص بك"],
@@ -207,6 +228,11 @@ export function localizeNotification(title: string, body: string | null, lang: "
   const i = lang === "fr" ? 0 : 1
   const tt = NOTICE_TITLES[title]?.[i] ?? title
   let b = body
+  const BODIES: Record<string, [string, string]> = {
+    "Contact support if you think this is a mistake.": ["Contactez le support si vous pensez à une erreur.", "تواصل مع الدعم إن كنت تعتقد أن ذلك خطأ."],
+    "Upload another photo to show it again.": ["Ajoutez une autre photo pour l'afficher de nouveau.", "أضف صورة أخرى لإظهارها من جديد."],
+  }
+  if (b && BODIES[b]) return { title: tt, body: BODIES[b][i] }
   if (b) {
     let m = /^(.*): (\d+) month\(s\) late, (.+)$/.exec(b)
     if (m) b = lang === "fr" ? `${m[1]} : ${m[2]} mois de retard, ${m[3]}` : `${m[1]}: ${m[2]} أشهر تأخير، ${m[3]}`

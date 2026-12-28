@@ -75,6 +75,13 @@ function Services() {
         ]}
       />
       <Section
+        title={t("home.sec.pros")}
+        items={[
+          { href: "/services/pros", art: "pros", label: t("svc.pros"), hint: t("svc.pros.desc"), tag: t("home.tag.free") },
+          { href: "/services/pros/me", art: "pros", label: t("svc.prosme"), hint: t("svc.prosme.desc"), tag: t("home.tag.free") },
+        ]}
+      />
+      <Section
         title={t("home.sec.money")}
         items={[
           { href: "/services/payments", art: "paiements", label: t("svc.payments"), hint: t("svc.payments.desc"), tag: t("home.tag.free") },

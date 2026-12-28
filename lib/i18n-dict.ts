@@ -217,14 +217,14 @@ export const DICT: Record<string, [string, string, string]> = {
   "Dossiers & démarches",
   "الملفات والمساطر"
  ],
- "svc.documents.desc": ["Parts, progress, deadlines", "Pièces, avancement, échéances", "الوثائق والتقدم والآجال"],
+ "svc.documents.desc": ["Documents, progress, deadlines", "Pièces, avancement, échéances", "الوثائق والتقدم والآجال"],
  "svc.scanner": [
   "Document scanner",
   "Scanner de documents",
   "ماسح الوثائق"
  ],
  "svc.scanner.desc": ["Crop and clean PDF", "Recadrage et PDF net", "اقتصاص وPDF نظيف"],
- "svc.identity": ["Safe deposit", "Coffre-fort", "الخزنة"],
+ "svc.identity": ["Secure vault", "Coffre-fort", "الخزنة"],
  "svc.identity.desc": ["Encrypted on your phone", "Chiffré sur votre téléphone", "مشفّر على هاتفك"],
  "svc.company": [
   "Company lookup",
@@ -2436,7 +2436,7 @@ export const DICT: Record<string, [string, string, string]> = {
  "rent.rentLocked": ["Rent, charges and due day cannot be changed once payments exist. End this lease and create a new one.", "Loyer, charges et jour d'échéance non modifiables dès qu'il y a des paiements. Terminez ce bail et créez-en un nouveau.", "لا يمكن تعديل الإيجار والأعباء ويوم الاستحقاق بعد وجود دفعات. أنهِ هذا العقد وأنشئ عقدًا جديدًا."],
  "common.optional": ["optional", "facultatif", "اختياري"],
  "svc.letters": ["Letter templates", "Lettres types", "نماذج رسائل"],
- "svc.letters.desc": ["Notice, rent, accommodation", "Préavis, loyer, hébergement", "إشعار، كراء، إيواء"],
+ "svc.letters.desc": ["Notice, rent, housing", "Préavis, loyer, hébergement", "إشعار، كراء، إيواء"],
  "let.title": ["Letters & certificates", "Lettres types", "رسائل وشهادات"],
  "let.desc": ["Fill in a few fields and get a clean PDF in your language.", "Remplissez quelques champs et obtenez un PDF propre dans votre langue.", "املأ بعض الحقول واحصل على ملف PDF أنيق بلغتك."],
  "let.freeLeft": ["{n} free letter(s) left, then 0.25 Pi each.", "Il vous reste {n} lettre(s) gratuite(s), puis 0,25 Pi par lettre.", "تبقت لك {n} رسالة مجانية، ثم 0.25 Pi لكل رسالة."],
@@ -2480,7 +2480,7 @@ export const DICT: Record<string, [string, string, string]> = {
  "let.subjectLabel": ["Subject", "Objet", "الموضوع"],
  "let.signature": ["Signature", "Signature", "التوقيع"],
  "let.footer": ["Model letter no. {n} generated with eservices from the details entered by the sender. Not an official document.", "Lettre type n° {n} générée avec eservices à partir des informations saisies par l'expéditeur. Document non officiel.", "رسالة نموذجية رقم {n} أُنشئت عبر eservices انطلاقا من المعلومات التي أدخلها المرسل. وثيقة غير رسمية."],
- "home.lettersHint": ["Notice, rent, accommodation", "Préavis, loyer, hébergement", "إشعار، كراء، إيواء"],
+ "home.lettersHint": ["Notice, rent, housing", "Préavis, loyer, hébergement", "إشعار، كراء، إيواء"],
  "home.start": ["Get started in 3 steps", "Démarrez en 3 étapes", "ابدأ في 3 خطوات"],
  "home.start.d": ["Try the main tools. Each step opens the right page.", "Essayez les outils principaux. Chaque étape ouvre la bonne page.", "جرّب الأدوات الرئيسية. كل خطوة تفتح الصفحة المناسبة."],
  "home.dismiss": ["Hide", "Masquer", "إخفاء"],
@@ -2499,7 +2499,7 @@ export const DICT: Record<string, [string, string, string]> = {
  "plan.proc.hint": ["Finished files do not count. Subscribe to follow more files at once.", "Les dossiers terminés ne comptent pas. Abonnez-vous pour suivre plus de dossiers à la fois.", "الملفات المنتهية لا تُحتسب. اشترك لمتابعة ملفات أكثر في آن واحد."],
  "plan.sto.free": ["{used} MB used of {limit} MB free", "{used} Mo utilisés sur {limit} Mo gratuits", "مستعمل {used} م.ب من {limit} م.ب مجانية"],
  "plan.sto.active": ["Active until {date} · {used} MB used of {limit} MB", "Actif jusqu'au {date} · {used} Mo utilisés sur {limit} Mo", "نشط حتى {date} · مستعمل {used} م.ب من {limit} م.ب"],
- "plan.sto.hint": ["Photos, scans and videos count. Safe deposit items stay on your phone and do not count.", "Photos, scans et vidéos comptent. Les éléments du coffre-fort restent sur votre téléphone et ne comptent pas.", "الصور والمسح والفيديو تُحتسب. عناصر الخزنة تبقى على هاتفك ولا تُحتسب."],
+ "plan.sto.hint": ["Photos, scans and videos count. Secure vault items stay on your phone and do not count.", "Photos, scans et vidéos comptent. Les éléments du coffre-fort restent sur votre téléphone et ne comptent pas.", "الصور والمسح والفيديو تُحتسب. عناصر الخزنة تبقى على هاتفك ولا تُحتسب."],
  "plan.upTo.rentals": ["Up to {n} properties", "Jusqu'à {n} biens", "حتى {n} عقارات"],
  "plan.upTo.procedures": ["Up to {n} active files", "Jusqu'à {n} dossiers actifs", "حتى {n} ملفا نشطا"],
  "plan.upTo.storage": ["+500 MB of storage", "+500 Mo de stockage", "+500 م.ب تخزين"],

@@ -37,7 +37,7 @@ export function ReferralCard() {
   }
   const claim = () => run(() => api("/api/referrals/claim", { method: "POST", body: { code } }), () => { setDone(true); d.reload() })
   return (
-    <Card className="border-[#c8962c]/50 bg-gradient-to-br from-[#c8962c]/10 to-transparent">
+    <Card className="gap-0 py-0 border-[#c8962c]/50 bg-gradient-to-br from-[#c8962c]/10 to-transparent">
       <CardContent className="space-y-3 p-4">
         <p className="flex items-center gap-2 font-semibold"><Gift className="h-5 w-5 text-[#c8962c]" />{t("ref.title")}</p>
         <p className="text-sm leading-snug">{d.data.eligible ? t("ref.pitch") : t("ref.lockedPitch")}</p>
@@ -51,7 +51,7 @@ export function ReferralCard() {
         )}
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" className="gap-1.5" onClick={copy}><Copy className="h-4 w-4" />{copied ? t("rem.msg.copied") : t("ref.copy")}</Button>
-          <Button size="sm" className="gap-1.5" onClick={() => openExternal(`https://wa.me/?text=${encodeURIComponent(text)}`)}><MessageCircle className="h-4 w-4" />WhatsApp</Button>
+          <Button size="sm" className="gap-1.5 bg-[#1f9d46] text-white hover:bg-[#188a3a]" onClick={() => openExternal(`https://wa.me/?text=${encodeURIComponent(text)}`)}><MessageCircle className="h-4 w-4" />WhatsApp</Button>
         </div>
         {d.data.eligible && <div className="grid grid-cols-3 gap-2 text-center">
           {[["ref.invited", stats.invited], ["ref.subscribed", stats.subscribed], ["ref.available", stats.available]].map(([k, v]) => (

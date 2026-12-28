@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { BarChart3, Building2, CheckCircle2, ChevronRight, Circle, DoorOpen, FileText, Home, Receipt, Share2, ShieldCheck, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -257,6 +258,17 @@ function InviteButton() {
   )
 }
 
+function LegalLinks() {
+  const { t } = useI18n()
+  return (
+    <p className="pb-2 pt-1 text-center text-xs text-muted-foreground">
+      <Link href="/privacy-policy" className="underline underline-offset-2">{t("legal.privacy")}</Link>
+      <span className="mx-2" aria-hidden="true">·</span>
+      <Link href="/terms-of-service" className="underline underline-offset-2">{t("legal.terms")}</Link>
+    </p>
+  )
+}
+
 function Trust() {
   const { t } = useI18n()
   return (
@@ -354,6 +366,7 @@ export function HomeDashboard() {
         <MyRentals />
         <Trust />
       </RequireAuth>
+      <LegalLinks />
     </div>
   )
 }

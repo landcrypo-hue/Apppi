@@ -94,7 +94,7 @@ export function PlanCard({ plan, always = false, onChanged }: { plan: PlanKey; a
 
   const border = tone === "bad" ? "border-destructive/60" : tone === "warn" ? "border-amber-400/70 bg-amber-50 dark:bg-amber-950/20" : ""
   return (
-    <Card className={border} data-plan={plan}>
+    <Card className={`gap-0 py-0 ${border}`} data-plan={plan}>
       <CardContent className="space-y-2 p-3">
         <div className="flex items-start gap-2">
           <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />

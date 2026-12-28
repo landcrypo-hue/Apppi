@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { useTheme } from "next-themes"
-import { Bell, Building2, Globe, Home, LayoutGrid, LogOut, Menu, Monitor, Moon, Sun, User, UserCircle } from "lucide-react"
+import { Bell, Building2, FileText, FolderOpen, Globe, HelpCircle, Home, LockKeyhole, LogOut, Mail, Menu, ScanLine, ShieldCheck, Users, UserCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import {
@@ -22,7 +21,6 @@ import { api } from "@/lib/api-client"
 export function Header() {
   const { isAuthenticated, userData, reinitialize, logout } = usePiAuth()
   const { t, lang, setLang, dir } = useI18n()
-  const { theme, setTheme } = useTheme()
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [unread, setUnread] = useState(0)
@@ -57,13 +55,21 @@ export function Header() {
     router.push("/")
   }
 
-  const nav = [
-    { href: "/", icon: Home, label: t("nav.home") },
+  const tools = [
+    { href: "/services/documents", icon: FolderOpen, label: t("svc.documents") },
+    { href: "/services/letters", icon: Mail, label: t("svc.letters") },
+    { href: "/services/scanner", icon: ScanLine, label: t("svc.scanner") },
+    { href: "/services/identity", icon: LockKeyhole, label: t("svc.identity") },
+    { href: "/services/rentals", icon: Home, label: t("svc.rentals") },
     { href: "/services/syndic", icon: Building2, label: t("nav.syndic") },
-    { href: "/notifications", icon: Bell, label: t("nav.notifications") },
-    { href: "/services", icon: LayoutGrid, label: t("nav.services") },
-    { href: "/profile", icon: User, label: t("nav.profile") },
+    { href: "/services/pros", icon: Users, label: t("svc.pros") },
   ]
+  const about = [
+    { href: "/privacy-policy", icon: ShieldCheck, label: t("legal.privacy") },
+    { href: "/terms-of-service", icon: FileText, label: t("legal.terms") },
+    { href: "/services/support", icon: HelpCircle, label: t("svc.support") },
+  ]
+  const rowCls = "flex w-full items-center gap-3 border-b px-4 py-3 text-start text-sm last:border-b-0 active:bg-muted"
 
   return (
     <header className="sticky top-0 z-50 w-full border-b bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/60">
@@ -136,45 +142,30 @@ export function Header() {
       </div>
 
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side={dir === "rtl" ? "right" : "left"} className="w-72 p-0">
+        <SheetContent side={dir === "rtl" ? "right" : "left"} className="w-72 gap-0 overflow-y-auto p-0">
           <SheetHeader className="border-b p-4 text-start">
             <SheetTitle>Eservices</SheetTitle>
             {isAuthenticated && userData && <p className="text-sm text-muted-foreground">@{userData.username}</p>}
           </SheetHeader>
-          <nav className="flex flex-col gap-1 p-3">
-            {nav.map((n) => (
-              <Button key={n.href} variant="ghost" className="justify-start gap-3" onClick={() => go(n.href)}>
-                <n.icon className="h-5 w-5" />
+          <p className="px-4 pb-1.5 pt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("menu.tools")}</p>
+          <nav className="mx-3 overflow-hidden rounded-xl border bg-card">
+            {tools.map((n) => (
+              <button key={n.href} type="button" className={rowCls} onClick={() => go(n.href)}>
+                <n.icon className="h-5 w-5 text-muted-foreground" />
                 {n.label}
-              </Button>
+              </button>
             ))}
           </nav>
-          <div className="space-y-4 border-t p-4">
-            <div>
-              <p className="mb-2 text-xs font-medium text-muted-foreground">{t("menu.theme")}</p>
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { v: "light", icon: Sun, label: t("theme.light") },
-                  { v: "dark", icon: Moon, label: t("theme.dark") },
-                  { v: "system", icon: Monitor, label: t("theme.system") },
-                ].map((o) => (
-                  <Button key={o.v} size="sm" variant={theme === o.v ? "default" : "outline"} className="flex-col gap-1 h-auto py-2" onClick={() => setTheme(o.v)}>
-                    <o.icon className="h-4 w-4" />
-                    <span className="text-[11px]">{o.label}</span>
-                  </Button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <p className="mb-2 text-xs font-medium text-muted-foreground">{t("menu.language")}</p>
-              <div className="grid grid-cols-3 gap-2">
-                {LANGS.map((l) => (
-                  <Button key={l.code} size="sm" variant={lang === l.code ? "default" : "outline"} onClick={() => setLang(l.code)}>
-                    {l.label}
-                  </Button>
-                ))}
-              </div>
-            </div>
+          <p className="px-4 pb-1.5 pt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("menu.about")}</p>
+          <nav className="mx-3 overflow-hidden rounded-xl border bg-card">
+            {about.map((n) => (
+              <button key={n.href} type="button" className={rowCls} onClick={() => go(n.href)}>
+                <n.icon className="h-5 w-5 text-muted-foreground" />
+                {n.label}
+              </button>
+            ))}
+          </nav>
+          <div className="p-3 pt-4">
             {isAuthenticated ? (
               <Button variant="outline" className="w-full gap-2" onClick={doLogout}>
                 <LogOut className="h-4 w-4" />

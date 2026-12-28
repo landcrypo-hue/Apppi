@@ -53,3 +53,22 @@ export function PiBadge() {
 }
 
 export const cardCls = "relative overflow-hidden rounded-[20px] border border-[#d7ddf0] bg-[#fffdf8] dark:border-slate-700 dark:bg-slate-900"
+
+
+const STATUS_CLS: Record<string, string> = {
+  pending: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200",
+  accepted: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200",
+  declined: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200",
+  cancelled: "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200",
+}
+
+export function StatusPill({ status, label }: { status: string; label: string }) {
+  return (
+    <span className={`inline-flex shrink-0 items-center rounded-full px-3 py-1 text-xs font-semibold ${STATUS_CLS[status] || STATUS_CLS.cancelled}`}>
+      {label}
+    </span>
+  )
+}
+
+export const callBtnCls = "gap-2 bg-[#1e3a8a] text-white hover:bg-[#2f55c4] hover:text-white"
+export const waBtnCls = "gap-2 bg-[#128c4a] text-white hover:bg-[#0f7a40] hover:text-white"

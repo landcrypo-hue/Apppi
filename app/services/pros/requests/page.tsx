@@ -6,9 +6,8 @@ import { ArrowLeft, MessageCircle, Phone } from "lucide-react"
 import { Header } from "@/components/header"
 import { BottomNav } from "@/components/bottom-nav"
 import { RequireAuth } from "@/components/require-auth"
-import { cardCls } from "@/components/pros/common"
+import { cardCls, StatusPill, callBtnCls, waBtnCls } from "@/components/pros/common"
 import { Empty, ErrorNote, Loading, inputCls, useBusy, useLoad, type Row } from "@/components/syndic/common"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/contexts/i18n-context"
 import { api } from "@/lib/api-client"
@@ -25,7 +24,7 @@ function Incoming({ r, onDone }: { r: Row; onDone: () => void }) {
           <p className="font-medium">{t("pro.req.from", { name: r.client_username || "—" })}</p>
           <p className="text-xs text-muted-foreground">{date(r.created_at)}{r.offer_title ? ` · ${r.offer_title}` : ""}</p>
         </div>
-        <Badge variant={r.status === "pending" ? "default" : "secondary"}>{t("pro.st." + r.status)}</Badge>
+        <StatusPill status={r.status} label={t("pro.st." + r.status)} />
       </div>
       <p className="whitespace-pre-wrap text-sm">{r.message}</p>
       {r.status !== "pending" && r.reply && <p className="text-xs text-muted-foreground">{t("pro.replyOf")} : {r.reply}</p>}
@@ -56,14 +55,14 @@ function Outgoing({ r, onDone }: { r: Row; onDone: () => void }) {
           <p className="truncate font-medium">{r.display_name || "—"}</p>
           <p className="text-xs text-muted-foreground">{date(r.created_at)}{r.offer_title ? ` · ${r.offer_title}` : ""}</p>
         </div>
-        <Badge variant={r.status === "pending" || r.status === "accepted" ? "default" : "secondary"}>{t("pro.st." + r.status)}</Badge>
+        <StatusPill status={r.status} label={t("pro.st." + r.status)} />
       </div>
       <p className="whitespace-pre-wrap text-sm">{r.message}</p>
       {r.reply && <p className="text-xs text-muted-foreground">{t("pro.replyOf")} : {r.reply}</p>}
       {r.status === "accepted" && (r.phone || wa) && (
         <div className="grid grid-cols-2 gap-2">
-          {r.phone && <Button asChild variant="outline" className="gap-2"><a href={`tel:${String(r.phone).replace(/\s/g, "")}`}><Phone className="h-4 w-4" /> {t("pro.call")}</a></Button>}
-          {wa && <Button asChild variant="outline" className="gap-2"><a href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer"><MessageCircle className="h-4 w-4" /> WhatsApp</a></Button>}
+          {r.phone && <Button asChild className={callBtnCls}><a href={`tel:${String(r.phone).replace(/\s/g, "")}`}><Phone className="h-4 w-4" /> {t("pro.call")}</a></Button>}
+          {wa && <Button asChild className={waBtnCls}><a href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer"><MessageCircle className="h-4 w-4" /> WhatsApp</a></Button>}
         </div>
       )}
       <ErrorNote message={err} />

@@ -6,7 +6,7 @@ import { ArrowLeft, Flag, MapPin, Phone, MessageCircle, Send, ShieldAlert } from
 import { Header } from "@/components/header"
 import { BottomNav } from "@/components/bottom-nav"
 import { RequireAuth } from "@/components/require-auth"
-import { PiBadge, ProAvatar, cardCls, piPrice } from "@/components/pros/common"
+import { PiBadge, ProAvatar, cardCls, piPrice, StatusPill, callBtnCls, waBtnCls } from "@/components/pros/common"
 import { ErrorNote, Field, Loading, inputCls, useBusy, useLoad, type Row } from "@/components/syndic/common"
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/contexts/i18n-context"
@@ -105,10 +105,10 @@ function Detail({ pid }: { pid: string }) {
           <div className={`${cardCls} space-y-2 p-4`}>
             <div className="grid grid-cols-2 gap-2">
               {contact.phone && (
-                <Button asChild variant="outline" className="gap-2"><a href={`tel:${contact.phone.replace(/\s/g, "")}`}><Phone className="h-4 w-4" /> {t("pro.call")}</a></Button>
+                <Button asChild className={callBtnCls}><a href={`tel:${contact.phone.replace(/\s/g, "")}`}><Phone className="h-4 w-4" /> {t("pro.call")}</a></Button>
               )}
               {wa && (
-                <Button asChild variant="outline" className="gap-2"><a href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer"><MessageCircle className="h-4 w-4" /> WhatsApp</a></Button>
+                <Button asChild className={waBtnCls}><a href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer"><MessageCircle className="h-4 w-4" /> WhatsApp</a></Button>
               )}
             </div>
             <p className="text-[11px] text-muted-foreground">{t("pro.contactNote")}</p>
@@ -120,7 +120,7 @@ function Detail({ pid }: { pid: string }) {
         <Button className="w-full" onClick={() => router.push("/services/pros/me")}>{t("pro.editMine")}</Button>
       ) : request && request.status !== "cancelled" && request.status !== "declined" ? (
         <div className={`${cardCls} space-y-1 p-4 text-sm`}>
-          <p className="font-medium">{t("pro.st." + request.status)}</p>
+          <StatusPill status={request.status} label={t("pro.st." + request.status)} />
           {sent && request.status === "pending" && <p className="text-green-700 dark:text-green-400">{t("pro.requestSent")}</p>}
           {request.reply && <p className="text-muted-foreground">{t("pro.replyOf")} : {request.reply}</p>}
         </div>

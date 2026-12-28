@@ -41,7 +41,7 @@ function ProfileBody() {
 
   const Row = ({ icon: Icon, label, onClick, badge }: { icon: LucideIcon; label: string; onClick: () => void; badge?: number }) => (
     <button type="button" onClick={onClick} className="flex w-full items-center gap-3 border-b px-4 py-3 text-start text-sm last:border-b-0 active:bg-muted">
-      <Icon className="h-5 w-5 text-primary" />
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Icon className="h-[18px] w-[18px]" /></span>
       <span className="flex-1">{label}</span>
       {!!badge && badge > 0 && <span className="rounded-full bg-destructive px-2 text-xs text-white">{badge}</span>}
       <ChevronRight className="h-4 w-4 text-muted-foreground rtl:rotate-180" />

@@ -128,16 +128,16 @@ export function Header() {
                   <span className="max-w-24 truncate">@{userData.username}</span>
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-60">
-                <DropdownMenuLabel className="font-normal">
-                  <p className="font-semibold">@{userData.username}</p>
-                  <p className="text-xs text-muted-foreground">{t("profile.piAccount")}</p>
+              <DropdownMenuContent align="end" className="w-48 p-1.5">
+                <DropdownMenuLabel className="px-2 py-1 font-normal">
+                  <p className="text-sm font-semibold leading-tight">@{userData.username}</p>
+                  <p className="text-[11px] leading-tight text-muted-foreground">{t("profile.piAccount")}</p>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem className="gap-3 py-2.5" onClick={() => go("/profile")}><User className="h-4 w-4 text-primary" />{t("nav.profile")}</DropdownMenuItem>
+                <DropdownMenuItem className="gap-2 py-2 text-sm" onClick={() => go("/profile")}><User className="h-4 w-4 text-primary" />{t("nav.profile")}</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <div className="p-1">
-                  <button type="button" onClick={doLogout} className="flex w-full items-center justify-center gap-2 rounded-md bg-destructive/10 py-2.5 text-sm font-medium text-destructive active:bg-destructive/20">
+                  <button type="button" onClick={doLogout} className="flex w-full items-center justify-center gap-2 rounded-md bg-destructive/10 py-2 text-[13px] font-medium text-destructive active:bg-destructive/20">
                     <LogOut className="h-4 w-4" />{t("menu.logout")}
                   </button>
                 </div>

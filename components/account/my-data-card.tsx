@@ -102,12 +102,12 @@ export function MyDataCard() {
   }
 
   return (
-    <Card>
-      <CardHeader><CardTitle className="flex items-center gap-2 text-base"><ShieldAlert className="h-4 w-4" />{t("acc.title")}</CardTitle></CardHeader>
-      <CardContent className="space-y-3">
+    <Card className="gap-0 py-0">
+      <CardHeader className="px-4 pb-2 pt-4"><CardTitle className="flex items-center gap-3 text-base"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary"><ShieldAlert className="h-[18px] w-[18px]" /></span>{t("acc.title")}</CardTitle></CardHeader>
+      <CardContent className="space-y-3 px-4 pb-4">
         <p className="text-xs text-muted-foreground">{t("acc.exportHint")}</p>
-        <Button variant="outline" className="w-full justify-start gap-2" disabled={!!busy} onClick={exportPdf}><Download className="h-4 w-4" />{t("acc.exportPdf")}</Button>
-        {!isPiBrowser() && <Button variant="outline" className="w-full justify-start gap-2" disabled={!!busy} onClick={exportJson}><Download className="h-4 w-4" />{t("acc.exportJson")}</Button>}
+        <Button variant="outline" className="w-full justify-center gap-2" disabled={!!busy} onClick={exportPdf}><Download className="h-4 w-4" />{t("acc.exportPdf")}</Button>
+        {!isPiBrowser() && <Button variant="outline" className="w-full justify-center gap-2" disabled={!!busy} onClick={exportJson}><Download className="h-4 w-4" />{t("acc.exportJson")}</Button>}
         {isPiBrowser() && <p className="text-[11px] text-muted-foreground">{t("acc.noJsonPi")}</p>}
         {msg && <p className="text-xs text-muted-foreground">{msg}</p>}
         {err && <p className="text-sm text-destructive" role="alert">{err}</p>}

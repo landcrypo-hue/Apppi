@@ -126,7 +126,7 @@ function MyResidences() {
         <Button variant="ghost" size="sm" onClick={() => router.push("/services/syndic")}>{t("common.seeAll")}</Button>
       </div>
       {rows.length === 0 ? (
-        <Card>
+        <Card className="gap-0 py-0">
           <CardContent className="space-y-3 p-4 text-sm text-muted-foreground">
             <p>{t("home.noResidence")}</p>
             <Button size="sm" onClick={() => router.push("/services/syndic")}>{t("syn.create")}</Button>
@@ -134,8 +134,8 @@ function MyResidences() {
         </Card>
       ) : (
         rows.map((r) => (
-          <Card key={r.id} className="cursor-pointer" onClick={() => router.push(`/services/syndic/${r.id}`)}>
-            <CardContent className="flex items-center justify-between gap-3 p-4">
+          <Card key={r.id} className="cursor-pointer gap-0 py-0" onClick={() => router.push(`/services/syndic/${r.id}`)}>
+            <CardContent className="flex items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0">
                 <p className="truncate font-semibold">{r.name}</p>
                 <p className="text-xs text-muted-foreground">{[r.city, t("role." + r.role)].filter(Boolean).join(" · ")}</p>
@@ -172,7 +172,7 @@ function MyRentals() {
         <Button variant="ghost" size="sm" onClick={() => router.push("/services/rentals")}>{t("common.seeAll")}</Button>
       </div>
       {Object.entries(data.totals).map(([cur, x]) => (
-        <Card key={cur} className="cursor-pointer" onClick={() => router.push("/services/rentals")}>
+        <Card key={cur} className="cursor-pointer gap-0 py-0" onClick={() => router.push("/services/rentals")}>
           <CardContent className="space-y-1 p-4 text-sm">
             <div className="flex justify-between gap-3"><span className="text-muted-foreground">{t("rent.thisMonth")} · {t("rent.collected")}</span><span className="font-semibold tabular-nums">{money(x.paid, cur)} / {money(x.due, cur)}</span></div>
             {x.overdue > 0 && <div className="flex justify-between gap-3"><span className="text-destructive">{t("rent.late")}</span><span className="font-semibold tabular-nums text-destructive">{money(x.overdue, cur)}</span></div>}

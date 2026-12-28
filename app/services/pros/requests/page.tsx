@@ -81,7 +81,7 @@ function Outgoing({ r, onDone, cfg }: { r: Row; onDone: () => void; cfg?: JobsCf
         <div className="space-y-1 rounded-xl bg-[#f3f5fc] p-3 text-sm dark:bg-slate-800">
           <p className="flex items-center gap-2 text-xs font-semibold"><Stars value={r.review_rating} /> {t("pro.rate.yours")}</p>
           {r.review_comment && <p className="text-muted-foreground">{r.review_comment}</p>}
-          <Button size="sm" variant="ghost" className="px-0" disabled={busy} onClick={() => run(() => api(`/api/pros/requests/${r.id}/review`, { method: "DELETE" }), onDone)}>{t("pro.rate.delete")}</Button>
+          <Button size="sm" variant="outline" className="mt-2" disabled={busy} onClick={() => run(() => api(`/api/pros/requests/${r.id}/review`, { method: "DELETE" }), onDone)}>{t("pro.rate.delete")}</Button>
         </div>
       ) : r.status === "accepted" ? (
         openRate ? (

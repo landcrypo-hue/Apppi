@@ -40,6 +40,7 @@ export async function exportMyData(c: Ctx) {
     professional_requests_sent: await all(db, "SELECT offer_title, message, status, reply, created_at FROM pro_requests WHERE client_uid = ?", uid),
     professional_reviews_received: await all(db, "SELECT client_username, rating, comment, created_at FROM pro_reviews WHERE pro_uid = ?", uid),
     professional_reviews_given: await all(db, "SELECT rating, comment, created_at FROM pro_reviews WHERE client_uid = ?", uid),
+    professional_jobs: await all(db, "SELECT title, amount_cents, commission_cents, status, created_at, paid_at, delivered_at, confirmed_at, refused_at, closed_at FROM pro_jobs WHERE pro_uid = ? OR client_uid = ?", uid, uid),
     professional_reports_sent: await all(db, "SELECT kind, reason, created_at FROM pro_reports WHERE reporter_uid = ?", uid),
   }
   let profile = await db.prepare("SELECT uid, username, wallet_address, created_at, last_login_at FROM users WHERE uid = ?").bind(uid).first<Row>().catch(() => null)
@@ -125,6 +126,8 @@ const routes: Route[] = [
     if (admin) throw new HttpError(403, "Administrator accounts cannot be deleted here")
     const s = await residenceStatus(c)
     if (s.blockers.length) throw new HttpError(409, "Hand over or delete your residences first")
+    const money = await c.db.prepare("SELECT COUNT(*) AS n FROM pro_jobs WHERE (pro_uid = ? OR client_uid = ?) AND status IN ('proposed','paid','delivered','confirmed','refused','refunding')").bind(c.user.uid, c.user.uid).first<{ n: number }>()
+    if (Number(money?.n ?? 0) > 0) throw new HttpError(409, "Finish or cancel your paid services before deleting your account")
     const uid = c.user.uid
     const d = (sql: string, ...v: unknown[]) => c.db.prepare(sql).bind(...v)
     const mineProps = "(SELECT id FROM rental_properties WHERE owner_uid = ?)"

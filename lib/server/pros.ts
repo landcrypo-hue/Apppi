@@ -1,6 +1,7 @@
 import { HttpError } from "@/lib/server/errors"
 import { notify } from "@/lib/server/notify"
 import { dispatch, route, type Ctx, type Route, type Row } from "@/lib/server/phase4"
+import { jobRoutes, jobsConfig, proPaymentsEnabled, settleDue, autoAt } from "@/lib/server/pro-jobs"
 import { assertCleanText } from "@/lib/server/pro-text"
 import { optStr, reqEnum, reqId, reqMoney, reqStr } from "@/lib/server/validate"
 
@@ -148,6 +149,21 @@ async function suspendIfLow(c: Ctx, uid: string) {
   }
 }
 
+// Attaches the paid-service state (if any) to each request. Empty while payments are off.
+async function withJobs(c: Ctx, rows: Row[]): Promise<Row[]> {
+  if (!proPaymentsEnabled() || rows.length === 0) return rows
+  await settleDue(c.db, c.user.uid)
+  const ids = rows.map((x) => x.id)
+  const r = await c.db.prepare(`SELECT * FROM pro_jobs WHERE request_id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all<Row>()
+  const by = new Map((r.results ?? []).map((j) => [j.request_id as string, j]))
+  return rows.map((x) => {
+    const j = by.get(x.id)
+    return j
+      ? { ...x, job: { id: j.id, title: j.title, status: j.status, amount_cents: j.amount_cents, commission_cents: j.commission_cents, payout_cents: j.amount_cents - j.commission_cents, refuse_reason: j.refuse_reason, auto_at: autoAt(j) } }
+      : x
+  })
+}
+
 // ── Routes ─────────────────────────────────────────────────────────────────
 const routes: Route[] = [
   route("GET", "/", 200, async (c) => {
@@ -273,7 +289,7 @@ const routes: Route[] = [
         )
         .bind(c.user.uid)
         .all<Row>()
-      return { requests: r.results ?? [] }
+      return { requests: await withJobs(c, r.results ?? []), payments_enabled: proPaymentsEnabled(), payments_config: jobsConfig() }
     }
     const r = await c.db
       .prepare(
@@ -283,11 +299,16 @@ const routes: Route[] = [
       .bind(c.user.uid)
       .all<Row>()
     return {
-      requests: (r.results ?? []).map((x) => {
-        const open = x.status === "accepted" && EXTERNAL_CONTACT_ENABLED
-        const { phone, whatsapp, ...rest } = x
-        return { ...rest, phone: open ? phone : null, whatsapp: open ? whatsapp : null }
-      }),
+      requests: await withJobs(
+        c,
+        (r.results ?? []).map((x) => {
+          const open = x.status === "accepted" && EXTERNAL_CONTACT_ENABLED
+          const { phone, whatsapp, ...rest } = x
+          return { ...rest, phone: open ? phone : null, whatsapp: open ? whatsapp : null }
+        }),
+      ),
+      payments_enabled: proPaymentsEnabled(),
+      payments_config: jobsConfig(),
     }
   }),
 
@@ -313,6 +334,8 @@ const routes: Route[] = [
     await c.db.prepare("UPDATE pro_requests SET status = 'cancelled' WHERE id = ?").bind(id).run()
     return { status: "cancelled" }
   }),
+
+  ...jobRoutes,
 
   route("POST", "/requests/:id/review", 201, async (c) => {
     const id = reqId(c.p.id, "request")

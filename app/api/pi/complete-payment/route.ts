@@ -5,6 +5,7 @@ import { savePayment, upsertUser } from "@/lib/server/db"
 import { HttpError } from "@/lib/server/errors"
 import { errorResponse, jsonOk, readJson } from "@/lib/server/http"
 import { completePiPayment, getPiPayment, parsePaymentId, parseTxid, requireUser } from "@/lib/server/pi-api"
+import { isProJobPayment, markProJobPaid } from "@/lib/server/pro-jobs"
 
 // Called from onReadyForServerCompletion. Pi verifies the transaction on the blockchain.
 export async function POST(request: NextRequest) {
@@ -21,6 +22,16 @@ export async function POST(request: NextRequest) {
     if (!payment.status.developer_approved) throw new HttpError(400, "Payment was not approved")
     if (payment.transaction?.txid && payment.transaction.txid !== txid) {
       throw new HttpError(400, "Transaction id does not match")
+    }
+
+    // Paid service between a client and a professional: the money is now held by the app.
+    if (isProJobPayment(payment.metadata)) {
+      const db = getDb()
+      await upsertUser(db, user)
+      if (!payment.status.developer_completed) await completePiPayment(paymentId, txid)
+      await savePayment(db, { paymentId, uid: user.uid, serviceId: "pro-job", amount: payment.amount, memo: payment.memo ?? null, metadata: payment.metadata ?? null, status: "completed", txid })
+      await markProJobPaid(db, payment, paymentId, user.uid)
+      return jsonOk({ paymentId, txid, status: "completed" })
     }
 
     const service = resolveService(payment.metadata)

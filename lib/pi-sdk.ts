@@ -112,7 +112,7 @@ export async function authenticateWithPi(): Promise<PiUser | null> {
   }
 
   try {
-    const scopes = ["username", "payments"]
+    const scopes = ["username", "payments", "wallet_address"]
     const onIncompletePaymentFound = (payment: any) => {
       console.log("[Pi SDK] Incomplete payment found:", payment.identifier)
       fetch("/api/pi/incomplete", {
@@ -123,7 +123,15 @@ export async function authenticateWithPi(): Promise<PiUser | null> {
     }
 
     console.log("[Pi SDK] Requesting authentication with scopes:", scopes)
-    const auth = await window.Pi.authenticate(scopes, onIncompletePaymentFound)
+    let auth: any
+    try {
+      auth = await window.Pi.authenticate(scopes, onIncompletePaymentFound)
+    } catch (e: any) {
+      const m = String(e?.message ?? e ?? "").toLowerCase()
+      if (m.includes("cancel") || m.includes("denied") || m.includes("reject")) throw e
+      scopes.pop()
+      auth = await window.Pi.authenticate(scopes, onIncompletePaymentFound)
+    }
 
     console.log("[Pi SDK] Authentication successful for user:", auth.user.username)
 

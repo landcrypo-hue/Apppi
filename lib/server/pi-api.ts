@@ -6,7 +6,11 @@ const PI_API = "https://api.minepi.com/v2"
 export interface PiUserInfo {
   uid: string
   username: string
+  // Only present when the user granted the wallet_address scope. Read from Pi's own answer, never from the client.
+  walletAddress?: string
 }
+
+const WALLET_RE = /^G[A-Z2-7]{55}$/
 
 export interface PiPaymentDTO {
   identifier: string
@@ -67,12 +71,13 @@ export async function requireUser(request: Request): Promise<PiUserInfo> {
   }
   if (!res.ok) throw new HttpError(401, "Invalid or expired Pi session. Please sign in again.")
 
-  const data = (await res.json().catch(() => null)) as { uid?: string; username?: string } | null
+  const data = (await res.json().catch(() => null)) as { uid?: string; username?: string; wallet_address?: string } | null
   if (!data || typeof data.uid !== "string" || !data.uid) {
     throw new HttpError(401, "Invalid Pi session. Please sign in again.")
   }
 
   const user: PiUserInfo = { uid: data.uid, username: typeof data.username === "string" ? data.username : "" }
+  if (typeof data.wallet_address === "string" && WALLET_RE.test(data.wallet_address)) user.walletAddress = data.wallet_address
   if (userCache.size > 500) userCache.clear()
   userCache.set(token, { user, expires: now + 60_000 })
   return user

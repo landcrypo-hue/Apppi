@@ -35,7 +35,8 @@ export async function exportMyData(c: Ctx) {
     payments: await all(db, "SELECT * FROM payments WHERE uid = ?", uid),
     plans: await all(db, "SELECT plan, tier, ends_at FROM plan_subscriptions WHERE uid = ?", uid),
   }
-  const profile = await db.prepare("SELECT uid, username, created_at, last_login_at FROM users WHERE uid = ?").bind(uid).first<Row>()
+  let profile = await db.prepare("SELECT uid, username, wallet_address, created_at, last_login_at FROM users WHERE uid = ?").bind(uid).first<Row>().catch(() => null)
+  if (!profile) profile = await db.prepare("SELECT uid, username, created_at, last_login_at FROM users WHERE uid = ?").bind(uid).first<Row>()
   return {
     export: {
       generated_at: new Date().toISOString(),

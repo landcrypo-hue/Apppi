@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getDb } from "@/lib/server/cloudflare"
-import { upsertUser } from "@/lib/server/db"
+import { saveWalletAddress, upsertUser } from "@/lib/server/db"
 import { errorResponse } from "@/lib/server/http"
 import { requireUser } from "@/lib/server/pi-api"
 
@@ -10,6 +10,7 @@ export async function POST(request: NextRequest) {
     const user = await requireUser(request)
     const db = getDb()
     await upsertUser(db, user)
+    await saveWalletAddress(db, user)
     if (user.username) {
       try {
         await db

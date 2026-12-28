@@ -13,6 +13,17 @@ export async function upsertUser(db: D1DatabaseLike, user: PiUserInfo): Promise<
     .run()
 }
 
+// Stores the wallet address Pi returned for this user. Kept apart from upsertUser so that login keeps working
+// even if the column has not been added yet.
+export async function saveWalletAddress(db: D1DatabaseLike, user: PiUserInfo): Promise<void> {
+  if (!user.walletAddress) return
+  try {
+    await db.prepare("UPDATE users SET wallet_address = ? WHERE uid = ?").bind(user.walletAddress, user.uid).run()
+  } catch (e) {
+    console.error("[login] wallet address not saved:", e)
+  }
+}
+
 export interface PaymentRecord {
   paymentId: string
   uid: string

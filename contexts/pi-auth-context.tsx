@@ -15,7 +15,20 @@ export type LoginDTO = {
 
 const COMMUNICATION_REQUEST_TYPE = "@pi:app:sdk:communication_information_request"
 const DEFAULT_ERROR_MESSAGE = "Failed to authenticate or login. Please refresh and try again."
-const PI_SCOPES = ["username", "payments"]
+const PI_SCOPES = ["username", "payments", "wallet_address"]
+const PI_SCOPES_BASE = ["username", "payments"]
+
+// Asks for the wallet address too. If this Pi version refuses the extra permission (not a cancel by the user),
+// fall back to the previous permissions so nobody gets locked out.
+async function authenticateWithFallback(Pi: any, onIncomplete: (p: any) => void) {
+  try {
+    return await Pi.authenticate(PI_SCOPES, onIncomplete)
+  } catch (err: any) {
+    const msg = String(err?.message ?? err ?? "").toLowerCase()
+    if (msg.includes("cancel") || msg.includes("denied") || msg.includes("reject")) throw err
+    return await Pi.authenticate(PI_SCOPES_BASE, onIncomplete)
+  }
+}
 
 interface PiAuthContextType {
   isAuthenticated: boolean
@@ -188,7 +201,7 @@ export function PiAuthProvider({ children }: { children: ReactNode }) {
         await Pi.init({ version: "2.0", sandbox: PI_NETWORK_CONFIG.SANDBOX })
 
         setAuthMessage("Authenticating with Pi Network...")
-        const result = await Pi.authenticate(PI_SCOPES, handleIncompletePayment)
+        const result = await authenticateWithFallback(Pi, handleIncompletePayment)
         if (!result?.accessToken) throw new Error(DEFAULT_ERROR_MESSAGE)
 
         await authenticateAndLogin(result.accessToken)

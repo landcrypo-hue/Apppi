@@ -201,7 +201,7 @@ export const DICT: Record<string, [string, string, string]> = {
   "Syndic & Copropriété",
   "السانديك والملكية المشتركة"
  ],
- "svc.syndic.desc": ["Charges, assemblies, incidents", "Charges, AG, incidents", "التكاليف والجموع والحوادث"],
+ "svc.syndic.desc": ["Charges and assemblies", "Charges et AG", "التكاليف والجموع"],
  "svc.notifications": [
   "Notifications",
   "Notifications",
@@ -217,7 +217,7 @@ export const DICT: Record<string, [string, string, string]> = {
   "Dossiers & démarches",
   "الملفات والمساطر"
  ],
- "svc.documents.desc": ["Documents, progress, deadlines", "Pièces, avancement, échéances", "الوثائق والتقدم والآجال"],
+ "svc.documents.desc": ["Papers and deadlines", "Pièces et échéances", "الوثائق والآجال"],
  "svc.scanner": [
   "Document scanner",
   "Scanner de documents",
@@ -247,7 +247,7 @@ export const DICT: Record<string, [string, string, string]> = {
   "التحقق من الهواتف والعناوين"
  ],
  "svc.payments": ["Pi payments", "Paiements Pi", "مدفوعات Pi"],
- "svc.payments.desc": ["History and receipts of your Pi payments", "Historique et reçus de vos paiements Pi", "سجل وإيصالات مدفوعاتك بعملة Pi"],
+ "svc.payments.desc": ["History and receipts", "Historique et reçus", "السجل والإيصالات"],
  "svc.support": [
   "Support & help",
   "Support & aide",
@@ -3085,8 +3085,8 @@ export const DICT: Record<string, [string, string, string]> = {
  "mt.warnVotes": ["Check: these votes ({v}) exceed the people present or represented ({p}). Ignore this if your rules count votes by shares (tantièmes).", "À vérifier : ces votes ({v}) dépassent les présents et représentés ({p}). Ignorez ce message si votre règlement compte les voix en tantièmes.", "تحقق: عدد الأصوات ({v}) يفوق الحاضرين والممثَّلين ({p}). تجاهل هذا التنبيه إذا كان نظامكم يحسب الأصوات بالحصص."],
  "mt.warnTotal": ["Check: present plus represented ({p}) exceeds the total of lots ({t}).", "À vérifier : présents plus représentés ({p}) dépasse le total des lots ({t}).", "تحقق: الحاضرون والممثَّلون ({p}) يفوقون مجموع الوحدات ({t})."],
  "svc.pros": ["Professionals", "Professionnels", "مهنيون"],
- "svc.pros.desc": ["Find a tradesperson or an expert", "Trouvez un artisan ou un expert", "ابحث عن حرفي أو خبير"],
- "svc.prosme": ["My professional profile", "Ma fiche professionnelle", "بطاقتي المهنية"],
+ "svc.pros.desc": ["Find an expert", "Trouvez un expert", "ابحث عن خبير"],
+ "svc.prosme": ["My pro profile", "Ma fiche pro", "بطاقتي المهنية"],
  "svc.prosme.desc": ["Offer your services", "Proposez vos services", "اعرض خدماتك"],
  "home.sec.pros": ["Professionals", "Professionnels", "المهنيون"],
  "pro.subtitle": ["Tradespeople and experts from the Pi community", "Artisans et experts de la communauté Pi", "حرفيون وخبراء من مجتمع باي"],

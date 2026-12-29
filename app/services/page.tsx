@@ -36,7 +36,7 @@ export default function ServicesPage() {
         {SERVICES.map((s) => {
           const live = s.status === "live"
           return (
-            <Card key={s.key} className={live ? "cursor-pointer transition-colors hover:bg-accent/10" : "opacity-60"} onClick={() => live && router.push(s.href)}>
+            <Card key={s.key} className={live ? "gap-0 py-0 cursor-pointer transition-colors hover:bg-accent/10" : "gap-0 py-0 opacity-60"} onClick={() => live && router.push(s.href)}>
               <CardContent className="flex items-center gap-4 p-4">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                   <s.icon className="h-6 w-6" />

@@ -93,7 +93,7 @@ export default function LettersPage() {
                 </p>
               )}
               {LETTER_KINDS.map((k) => (
-                <Card key={k} className="cursor-pointer transition-colors hover:bg-accent/10" onClick={() => choose(k)}>
+                <Card key={k} className="gap-0 py-0 cursor-pointer transition-colors hover:bg-accent/10" onClick={() => choose(k)}>
                   <CardContent className="flex items-center gap-3 p-4">
                     <FileText className="h-6 w-6 shrink-0 text-primary" />
                     <div className="min-w-0">
@@ -114,7 +114,7 @@ export default function LettersPage() {
               <p className="text-xs text-muted-foreground">{t("let.disclaimer")}</p>
             </>
           ) : (
-            <Card>
+            <Card className="gap-0 py-0">
               <CardContent className="space-y-3 p-4">
                 <h2 className="font-semibold">{t("let.k." + kind)}</h2>
                 <Field label={t("let.f.sender")}><input className={inputCls} maxLength={100} value={f.sender ?? ""} onChange={(e) => set("sender", e.target.value)} /></Field>

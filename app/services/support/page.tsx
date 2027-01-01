@@ -2,11 +2,11 @@
 
 import { ServiceHeader } from "@/components/service-header"
 import { useState } from "react"
-import { ArrowLeft, Building2, ChevronDown, ChevronRight, CreditCard, FileText, HelpCircle, Plus, Send, User, Wrench, type LucideIcon } from "lucide-react"
+import { ArrowLeft, Building2, ChevronDown, ChevronRight, CreditCard, FileText, HelpCircle, Send, Ticket, User, Wrench, type LucideIcon } from "lucide-react"
 import { Header } from "@/components/header"
 import { BottomNav } from "@/components/bottom-nav"
 import { RequireAuth } from "@/components/require-auth"
-import { Empty, ErrorNote, Field, Loading, inputCls, useBusy, useLoad, type Row } from "@/components/syndic/common"
+import { ErrorNote, Field, Loading, inputCls, useBusy, useLoad, type Row } from "@/components/syndic/common"
 import { ACCENT, Chip, toneOf } from "@/components/status-chip"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -37,7 +37,7 @@ function Thread({ id, onBack }: { id: string; onBack: () => void }) {
       <Button variant="ghost" size="sm" onClick={onBack} className="gap-1 px-0">
         <ArrowLeft className="h-4 w-4 rtl:rotate-180" /> {t("sup.back")}
       </Button>
-      <Card className={`border-s-4 ${ACCENT[toneOf(ticket.status)]}`}>
+      <Card className={`gap-0 border-s-4 py-0 ${ACCENT[toneOf(ticket.status)]}`}>
         <CardContent className="space-y-1.5 p-3.5">
           <div className="flex items-start justify-between gap-2">
             <h2 className="text-base font-semibold leading-snug">{ticket.subject}</h2>
@@ -138,7 +138,7 @@ function Support() {
         <NewTicket onCancel={() => setCreating(false)} onDone={(id) => (setCreating(false), setOpen(id))} />
       ) : (
         <Button className="w-full gap-2" onClick={() => setCreating(true)}>
-          <Plus className="h-4 w-4" /> {t("sup.new")}
+          <Ticket className="h-4 w-4" /> {t("sup.new")}
         </Button>
       )}
       {isAdmin && (
@@ -156,9 +156,17 @@ function Support() {
       ) : list.error ? (
         <ErrorNote message={list.error} />
       ) : (list.data?.tickets.length ?? 0) === 0 ? (
-        <Empty text={t("sup.empty")} />
+        <Card className="gap-0 py-0">
+          <CardContent className="flex flex-col items-center gap-2 p-6 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <Ticket className="h-6 w-6" />
+            </span>
+            <p className="text-sm font-medium">{t("sup.empty")}</p>
+            <p className="text-xs text-muted-foreground">{t("sup.emptyHint")}</p>
+          </CardContent>
+        </Card>
       ) : (
-        <Card className="overflow-hidden">
+        <Card className="gap-0 overflow-hidden py-0">
           {list.data!.tickets.map((k) => {
             const Icon = CAT_ICON[k.category] ?? HelpCircle
             return (
@@ -168,7 +176,7 @@ function Support() {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{k.subject}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
+                  <span className="block text-xs text-muted-foreground">
                     {t("sup.cat." + k.category)} · {date(k.updated_at)}
                     {all && k.username ? ` · @${k.username}` : ""}
                   </span>
@@ -182,7 +190,7 @@ function Support() {
       )}
       <div className="space-y-2 pt-1">
         <h2 className="px-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{t("sup.faq")}</h2>
-        <Card className="overflow-hidden">
+        <Card className="gap-0 overflow-hidden py-0">
           {[1, 2, 3, 4].map((n) => (
             <details key={n} className="group border-b last:border-b-0">
               <summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">

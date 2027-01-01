@@ -14,10 +14,10 @@ export function BottomNav() {
     { href: "/services/syndic", icon: Building2, label: t("nav.syndic"), match: (p: string) => p.startsWith("/services/syndic") },
     { href: "/notifications", icon: Bell, label: t("nav.notifications"), match: (p: string) => p.startsWith("/notifications") },
     { href: "/profile", icon: User, label: t("nav.profile"), match: (p: string) => p.startsWith("/profile") },
-    { href: "/services", icon: LayoutGrid, label: t("nav.services"), match: (p: string) => p === "/services" },
+    { href: "/services", icon: LayoutGrid, label: t("nav.services"), match: (p: string) => p.startsWith("/services") && !p.startsWith("/services/syndic") },
   ]
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-30 border-t bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
+    <nav aria-label="Main" className="fixed bottom-0 left-0 right-0 z-30 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur supports-[backdrop-filter]:bg-card/80">
       <div className="mx-auto flex h-16 max-w-lg items-center justify-around px-2">
         {items.map((i) => (
           <Button
@@ -25,6 +25,7 @@ export function BottomNav() {
             variant="ghost"
             size="sm"
             className={`h-auto flex-col gap-1 py-2 ${i.match(pathname) ? "text-primary" : "text-muted-foreground"}`}
+            aria-current={i.match(pathname) ? "page" : undefined}
             onClick={() => router.push(i.href)}
           >
             <i.icon className="h-5 w-5" />

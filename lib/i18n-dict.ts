@@ -3245,4 +3245,6 @@ export const DICT: Record<string, [string, string, string]> = {
  "menu.tools": ["Tools", "Outils", "الأدوات"],
  "menu.about": ["About", "À propos", "حول التطبيق"],
  "menu.appearance": ["Appearance", "Apparence", "المظهر"],
+ "net.offline": ["You are offline. Some features need a connection.", "Vous êtes hors ligne. Certaines fonctions demandent une connexion.", "أنتم غير متصلين بالإنترنت. بعض الميزات تحتاج إلى اتصال."],
+ "sup.emptyHint": ["Open a ticket and our team will reply here.", "Ouvrez un ticket et notre équipe vous répondra ici.", "افتحوا تذكرة وسيجيبكم فريقنا هنا."],
 }

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Loader2, Paperclip } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
+import { Chip, toneOf } from "@/components/status-chip"
 import { useI18n } from "@/contexts/i18n-context"
 import { uploadFile } from "@/lib/api-client"
 
@@ -86,8 +86,7 @@ export function Loading() {
 
 export function StatusBadge({ status }: { status: string }) {
   const { t } = useI18n()
-  const variant = status === "paid" || status === "resolved" ? "default" : status === "cancelled" ? "secondary" : status === "partial" || status === "in_progress" ? "outline" : "destructive"
-  return <Badge variant={variant as any}>{t("st." + status)}</Badge>
+  return <Chip tone={toneOf(status)}>{t("st." + status)}</Chip>
 }
 
 // Picks a file, uploads it (images are compressed), and reports the stored file id.

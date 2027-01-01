@@ -1,10 +1,11 @@
 "use client"
 
 import { useState } from "react"
-import { Trash2 } from "lucide-react"
+import { AlertTriangle, Trash2 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { ACCENT, Chip, toneOf } from "@/components/status-chip"
 import { Card, CardContent } from "@/components/ui/card"
 import { useI18n } from "@/contexts/i18n-context"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -221,7 +222,7 @@ export function IncidentsTab({ rid, role, title: bt }: TabProps) {
       </Card>
       {list.loading ? <Loading /> : (list.data?.incidents ?? []).length === 0 ? <Empty text={t("syn.noIncidents")} /> : (
         (list.data?.incidents ?? []).map((i) => (
-          <Card key={i.id}>
+          <Card key={i.id} className={`border-s-4 ${ACCENT[toneOf(i.status)]}`}>
             <CardContent className="space-y-2 p-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -230,7 +231,7 @@ export function IncidentsTab({ rid, role, title: bt }: TabProps) {
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   <StatusBadge status={i.status} />
-                  {i.priority === "urgent" && <Badge variant="destructive">{t("prio.urgent")}</Badge>}
+                  {i.priority === "urgent" && <Chip tone="red" dot={false} className="bg-red-600 !text-white dark:bg-red-700"><AlertTriangle className="h-3 w-3" />{t("prio.urgent")}</Chip>}
                 </div>
               </div>
               {i.description && <p className="text-sm">{i.description}</p>}

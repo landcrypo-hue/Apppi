@@ -235,7 +235,7 @@ function LeaseForm({ propId, onDone, onCancel }: { propId: string; onDone: () =>
 }
 
 function LeaseView({ id, propId, go }: { id: string; propId: string; go: (v: View) => void }) {
-  const { t, money, date, lang, dir } = useI18n()
+  const { t, money, date, uiLang, dir } = useI18n()
   const ask = useConfirm()
   const [remind, setRemind] = useState(false)
   const [payFor, setPayFor] = useState<Row | null>(null)
@@ -258,7 +258,7 @@ function LeaseView({ id, propId, go }: { id: string; propId: string; go: (v: Vie
       settledText: t("rent.r.settled"), partialText: t("rent.r.partial"), footer: t("rent.r.footer"), signature: t("rent.r.signature"),
     }
     const [y, m] = r.period.split("-").map(Number)
-    const period = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(lang === "ar" ? "ar" : lang, { month: "long", year: "numeric", timeZone: "UTC" })
+    const period = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(uiLang === "ar" ? "ar" : uiLang, { month: "long", year: "numeric", timeZone: "UTC" })
     const bytes = await buildReceiptPdf({
       number: r.number, issuedAt: date(r.issued_at), landlord: r.landlord, tenant: r.tenant,
       property: r.property.name, address: [r.property.address, r.property.city].filter(Boolean).join(", "),
@@ -277,7 +277,7 @@ function LeaseView({ id, propId, go }: { id: string; propId: string; go: (v: Vie
     setWorking("stm")
     try {
       const r = await api(`/api/rentals/leases/${id}/statement?year=${stmtYear}`)
-      const mlabel = (p: string) => { const [yy, mm] = p.split("-").map(Number); return new Date(Date.UTC(yy, mm - 1, 1)).toLocaleDateString(lang === "ar" ? "ar" : lang, { month: "long", timeZone: "UTC" }) }
+      const mlabel = (p: string) => { const [yy, mm] = p.split("-").map(Number); return new Date(Date.UTC(yy, mm - 1, 1)).toLocaleDateString(uiLang === "ar" ? "ar" : uiLang, { month: "long", timeZone: "UTC" }) }
       const st = (s: string) => t("stm.st." + s)
       const bal = (m: Row) => Math.max(0, m.due_cents - m.paid_cents)
       const bytes = await buildStatementPdf({
@@ -315,7 +315,7 @@ function LeaseView({ id, propId, go }: { id: string; propId: string; go: (v: Vie
 
   const copyReminder = async (s: Row) => {
     const [y, m] = s.period.split("-").map(Number)
-    const period = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(lang === "ar" ? "ar" : lang, { month: "long", year: "numeric", timeZone: "UTC" })
+    const period = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(uiLang === "ar" ? "ar" : uiLang, { month: "long", year: "numeric", timeZone: "UTC" })
     const text = t("rent.remindText", { name: l!.tenant_name, period, amount: money(s.due_cents - s.paid_cents, cur) })
     try { await navigator.clipboard.writeText(text); setMsg(t("rent.copied")) } catch { setMsg(text) }
   }

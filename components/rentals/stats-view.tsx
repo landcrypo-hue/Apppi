@@ -12,7 +12,7 @@ import { buildNetReportPdf } from "@/lib/report-pdf"
 
 
 export function StatsView({ onBack }: { onBack: () => void }) {
-  const { t, money, lang, dir, date } = useI18n()
+  const { t, money, uiLang, dir, date } = useI18n()
   const [year, setYear] = useState(new Date().getUTCFullYear())
   const [doc, setDoc] = useState<{ title: string; bytes: Uint8Array } | null>(null)
   const [working, setWorking] = useState("")
@@ -20,7 +20,7 @@ export function StatsView({ onBack }: { onBack: () => void }) {
   const { data, error, loading } = useLoad(() => api(`/api/rentals/stats?year=${year}`), [year])
   const blocks: Row[] = data?.currencies ?? []
   const occ: Row | undefined = data?.occupancy
-  const monthName = (m: number) => new Date(Date.UTC(2000, m - 1, 1)).toLocaleDateString(lang === "ar" ? "ar" : lang, { month: "short", timeZone: "UTC" })
+  const monthName = (m: number) => new Date(Date.UTC(2000, m - 1, 1)).toLocaleDateString(uiLang === "ar" ? "ar" : uiLang, { month: "short", timeZone: "UTC" })
 
   const pdf = async (b: Row) => {
     setErr(""); setWorking(b.currency)

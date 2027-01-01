@@ -197,6 +197,7 @@ function currentLang(): "en" | "fr" | "ar" {
   try {
     const saved = localStorage.getItem("eservices_lang")
     if (saved === "fr" || saved === "ar" || saved === "en") return saved
+    if (saved) return "en" // extra interface languages: server messages stay in English
   } catch {}
   const nav = (typeof navigator !== "undefined" ? navigator.language : "en").toLowerCase()
   return nav.startsWith("fr") ? "fr" : nav.startsWith("ar") ? "ar" : "en"

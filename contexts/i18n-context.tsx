@@ -1,14 +1,17 @@
 "use client"
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
-import { LANGS, translate, type Lang } from "@/lib/i18n"
+import { LANGS, PACK_LOADERS, docLang, translate, type Lang, type Pack, type UiLang } from "@/lib/i18n"
 
 const STORAGE_KEY = "eservices_lang"
 
 interface I18nValue {
+  /** Language of documents, letters and server messages (en, fr or ar). */
   lang: Lang
+  /** Language chosen for the interface (includes the extra languages). */
+  uiLang: UiLang
   dir: "ltr" | "rtl"
-  setLang: (l: Lang) => void
+  setLang: (l: UiLang) => void
   t: (key: string, vars?: Record<string, string | number>) => string
   money: (cents: number, currency?: string) => string
   date: (value: string | null | undefined) => string
@@ -16,41 +19,62 @@ interface I18nValue {
 
 const I18nContext = createContext<I18nValue | undefined>(undefined)
 
-function detect(): Lang {
+const CODES = LANGS.map((l) => l.code as string)
+
+function detect(): UiLang {
   try {
     const saved = localStorage.getItem(STORAGE_KEY)
-    if (saved === "en" || saved === "fr" || saved === "ar") return saved
+    if (saved && CODES.includes(saved)) return saved as UiLang
   } catch {}
-  const nav = (typeof navigator !== "undefined" ? navigator.language : "en").toLowerCase()
-  return nav.startsWith("fr") ? "fr" : nav.startsWith("ar") ? "ar" : "en"
+  const nav = (typeof navigator !== "undefined" ? navigator.language : "en").toLowerCase().slice(0, 2)
+  return CODES.includes(nav) ? (nav as UiLang) : "en"
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>("en")
-  const meta = LANGS.find((l) => l.code === lang) ?? LANGS[0]
+  const [uiLang, setLangState] = useState<UiLang>("en")
+  const [loaded, setLoaded] = useState<{ lang: UiLang; pack: Pack } | null>(null)
+  const meta = LANGS.find((l) => l.code === uiLang) ?? LANGS[0]
 
   useEffect(() => {
     setLangState(detect())
   }, [])
 
   useEffect(() => {
-    document.documentElement.lang = lang
+    document.documentElement.lang = uiLang
     document.documentElement.dir = meta.dir
-  }, [lang, meta.dir])
+  }, [uiLang, meta.dir])
 
-  const setLang = useCallback((l: Lang) => {
+  // Extra languages are downloaded on demand; until then the English text is shown.
+  useEffect(() => {
+    const loader = PACK_LOADERS[uiLang]
+    if (!loader) return
+    let alive = true
+    loader()
+      .then((m) => {
+        if (alive) setLoaded({ lang: uiLang, pack: m.default })
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [uiLang])
+
+  const setLang = useCallback((l: UiLang) => {
     setLangState(l)
     try {
       localStorage.setItem(STORAGE_KEY, l)
     } catch {}
   }, [])
 
+  const pack = loaded && loaded.lang === uiLang ? loaded.pack : null
+
   const value = useMemo<I18nValue>(
     () => ({
-      lang,
+      lang: docLang(uiLang),
+      uiLang,
       dir: meta.dir,
       setLang,
-      t: (key, vars) => translate(lang, key, vars),
+      t: (key, vars) => translate(uiLang, key, vars, pack),
       money: (cents, currency = "MAD") => {
         try {
           return new Intl.NumberFormat(meta.locale, { style: "currency", currency }).format(cents / 100)
@@ -65,7 +89,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         return v.length === 10 ? d.toLocaleDateString(meta.locale) : d.toLocaleString(meta.locale, { dateStyle: "medium", timeStyle: "short" })
       },
     }),
-    [lang, meta.dir, meta.locale, setLang],
+    [uiLang, pack, meta.dir, meta.locale, setLang],
   )
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>

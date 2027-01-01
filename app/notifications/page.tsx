@@ -32,7 +32,7 @@ const KIND_TONE: Record<string, string> = {
 interface Item { id: number; kind: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string }
 
 function NotificationsList() {
-  const { t, lang } = useI18n()
+  const { t, uiLang: lang } = useI18n()
   const { isAuthenticated } = usePiAuth()
   const router = useRouter()
   const [items, setItems] = useState<Item[] | null>(null)

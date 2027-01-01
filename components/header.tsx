@@ -20,7 +20,7 @@ import { api } from "@/lib/api-client"
 
 export function Header() {
   const { isAuthenticated, userData, reinitialize, logout } = usePiAuth()
-  const { t, lang, setLang, dir } = useI18n()
+  const { t, uiLang, setLang, dir } = useI18n()
   const router = useRouter()
   const pathname = usePathname() ?? ""
   const [open, setOpen] = useState(false)
@@ -103,7 +103,7 @@ export function Header() {
               <DropdownMenuSeparator />
               {LANGS.map((l) => (
                 <DropdownMenuItem key={l.code} onClick={() => setLang(l.code)}>
-                  {l.label} {lang === l.code ? "✓" : ""}
+                  {l.label} {uiLang === l.code ? "✓" : ""}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>

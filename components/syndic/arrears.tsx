@@ -20,7 +20,7 @@ type Kind = "arrears" | "lots" | "invoices" | "payments" | "expenses" | "incomes
 
 export function ArrearsTab({ rid, role, title, currency }: TabProps) {
   const canRemind = perms(role, title).write
-  const { t, money, lang, dir, date } = useI18n()
+  const { t, money, lang, uiLang, dir, date } = useI18n()
   const [building, setBuilding] = useState("")
   const [minDays, setMinDays] = useState(0)
   const [scope, setScope] = useState<"overdue" | "upcoming">("overdue")
@@ -114,7 +114,7 @@ export function ArrearsTab({ rid, role, title, currency }: TabProps) {
       try {
         const r = await api<Row>(`/api/syndic/residences/${rid}/report?month=${month}`)
         const m = (n: number) => money(n, currency)
-        const monthLabel = new Date(`${month}-01T00:00:00Z`).toLocaleDateString(lang === "ar" ? "ar" : lang, { month: "long", year: "numeric", timeZone: "UTC" })
+        const monthLabel = new Date(`${month}-01T00:00:00Z`).toLocaleDateString(uiLang === "ar" ? "ar" : uiLang, { month: "long", year: "numeric", timeZone: "UTC" })
         const bytes = await buildMonthlyReportPdf(
           {
             residence: r.residence, monthLabel, generatedOn: date(new Date().toISOString().slice(0, 10)), lots: r.lots,

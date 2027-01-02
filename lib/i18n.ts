@@ -3,7 +3,7 @@ import { DICT } from "@/lib/i18n-dict"
 // Core languages: complete (texts, letters, PDFs, server messages).
 export type Lang = "en" | "fr" | "ar"
 // Interface languages: core + extra languages loaded on demand (see PACK_LOADERS).
-export type UiLang = Lang | "es" | "pt" | "de" | "it" | "tr" | "id" | "ru"
+export type UiLang = Lang | "es" | "pt" | "de" | "it" | "tr" | "id" | "ru" | "zh"
 
 export const LANGS: Array<{ code: UiLang; label: string; dir: "ltr" | "rtl"; locale: string }> = [
   { code: "en", label: "English", dir: "ltr", locale: "en-US" },
@@ -16,6 +16,7 @@ export const LANGS: Array<{ code: UiLang; label: string; dir: "ltr" | "rtl"; loc
   { code: "tr", label: "Türkçe", dir: "ltr", locale: "tr" },
   { code: "id", label: "Bahasa Indonesia", dir: "ltr", locale: "id" },
   { code: "ru", label: "Русский", dir: "ltr", locale: "ru" },
+  { code: "zh", label: "中文", dir: "ltr", locale: "zh-CN" },
 ]
 
 export type Pack = Record<string, string>
@@ -29,6 +30,7 @@ export const PACK_LOADERS: Partial<Record<UiLang, () => Promise<{ default: Pack 
   tr: () => import("@/lib/i18n-packs/tr"),
   id: () => import("@/lib/i18n-packs/id"),
   ru: () => import("@/lib/i18n-packs/ru"),
+  zh: () => import("@/lib/i18n-packs/zh"),
 }
 
 // Letters, receipts, PDFs and server messages exist in en/fr/ar only: other languages fall back to English there.

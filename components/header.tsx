@@ -98,7 +98,7 @@ export function Header() {
                 <Globe className="h-5 w-5 transition-transform duration-300 group-data-[state=open]:rotate-180" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent align="end" className="max-h-[70vh] overflow-y-auto">
               <DropdownMenuLabel>{t("menu.language")}</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {LANGS.map((l) => (
